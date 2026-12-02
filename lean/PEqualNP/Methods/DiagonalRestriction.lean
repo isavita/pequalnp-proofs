@@ -625,3 +625,99 @@ theorem deskTables_twoCopy_linearCuts (K : Type*) [Field K] (h : ℕ) :
 
 
 end PEqualNP.DiagonalRestriction
+
+namespace PEqualNP.DiagonalRestriction
+
+/-- A unit upper triangular submatrix certifies its width as a rank lower bound in every characteristic. -/
+theorem triangular_rank_lower_bound (K : Type*) [Field K] {α β : Type*} [Fintype β] {q : ℕ}
+    (A : α → β → Bool) (row : Fin q → α) (col : Fin q → β)
+    (marked : ∀ i, A (row i) (col i) = true)
+    (below : ∀ i j, j < i → A (row i) (col j) = false) :
+    q ≤ (incidenceMatrix K A).rank := by
+  classical
+  let B := (incidenceMatrix K A).submatrix row col
+  have upper : B.IsUpperTriangular := by
+    intro i j h
+    change (if A (row i) (col j) then (1 : K) else 0) = 0
+    simp [below i j h]
+  have determinant : B.det = 1 := by
+    rw [Matrix.det_of_isUpperTriangular upper]
+    simp [B, Matrix.submatrix, incidenceMatrix, marked]
+  have rank := Matrix.rank_of_det_ne_zero (show B.det ≠ 0 by rw [determinant]; exact one_ne_zero)
+  have bound := (incidenceMatrix K A).rank_submatrix_le row col
+  change B.rank ≤ _ at bound
+  simpa only [rank, Fintype.card_fin] using bound
+
+/-- The marked diagonal of an upper triangular submatrix gives a fooling set in every tensor power. -/
+theorem triangular_tensorPower_cover_lower_bound {α β : Type*} {q k : ℕ}
+    (A : α → β → Bool) (row : Fin q → α) (col : Fin q → β)
+    (marked : ∀ i, A (row i) (col i) = true)
+    (below : ∀ i j, j < i → A (row i) (col j) = false)
+    (t : ℕ) (left : Fin k → Set (Fin t → α)) (right : Fin k → Set (Fin t → β))
+    (cover : ∀ x y, tensorPowerTable A t x y = true ↔ ∃ a, x ∈ left a ∧ y ∈ right a) :
+    q ^ t ≤ k := by
+  apply tensorPower_foolingSet_cover_lower_bound A row col marked _ t left right cover
+  intro i j hij hji
+  by_contra h
+  rcases lt_or_gt_of_ne h with ij | ji
+  · simp [below j i ij] at hji
+  · simp [below i j ji] at hij
+
+/-- A full triangular restriction makes both the tensor-power rank and the rectangle-cover number exact. -/
+theorem triangular_tensorPower_exact (K : Type*) [Field K] {n : ℕ} (A : Fin n → Fin n → Bool)
+    (row col : Fin n → Fin n) (marked : ∀ i, A (row i) (col i) = true)
+    (below : ∀ i j, j < i → A (row i) (col j) = false) (t : ℕ) :
+    (incidenceMatrix K (tensorPowerTable A t)).rank = n ^ t ∧
+      HasRectangleCoverNumber (tensorPowerTable A t) (n ^ t) := by
+  have rank : (incidenceMatrix K A).rank = n := le_antisymm
+    (by simpa using Matrix.rank_le_card_width (incidenceMatrix K A))
+    (triangular_rank_lower_bound K A row col marked below)
+  constructor
+  · rw [tensorPowerTable_rank, rank]
+  · constructor
+    · apply tensorPower_cover_upper A (fun i : Fin n => {i}) (fun i => {j | A i j = true})
+      intro x y
+      simp
+    · intro k left right cover
+      exact triangular_tensorPower_cover_lower_bound A row col marked below t left right cover
+
+namespace Table6661853679
+
+def table (x y : Fin 6) : Bool := (6661853679 : ℕ).testBit (6 * x.val + y.val)
+def row : Fin 6 → Fin 6 := ![2, 0, 4, 1, 5, 3]
+def col : Fin 6 → Fin 6 := ![4, 5, 3, 0, 1, 2]
+
+theorem triangular : (∀ i, table (row i) (col i) = true) ∧
+    (∀ i j, j < i → table (row i) (col j) = false) := by decide +kernel
+
+theorem tensorPower_rank_and_cover (K : Type*) [Field K] (t : ℕ) :
+    (incidenceMatrix K (tensorPowerTable table t)).rank = 6 ^ t ∧
+      HasRectangleCoverNumber (tensorPowerTable table t) (6 ^ t) :=
+  triangular_tensorPower_exact K table row col triangular.1 triangular.2 t
+
+private theorem no_identity_three :
+    ¬ ∃ r c : Fin 3 → Fin 6, ∀ i j, table (r i) (c j) = decide (i = j) := by
+  have privateColumns : ∀ a b c : Fin 6, ¬ (
+      (∃ j, table a j = true ∧ table b j = false ∧ table c j = false) ∧
+      (∃ j, table a j = false ∧ table b j = true ∧ table c j = false) ∧
+      (∃ j, table a j = false ∧ table b j = false ∧ table c j = true)) := by decide +kernel
+  rintro ⟨r, c, diag⟩
+  apply privateColumns (r 0) (r 1) (r 2)
+  refine ⟨⟨c 0, ?_, ?_, ?_⟩, ⟨c 1, ?_, ?_, ?_⟩, ⟨c 2, ?_, ?_, ?_⟩⟩ <;> simp [diag]
+
+/-- The largest identity restriction has width two on this table. -/
+theorem maximum_identity_restriction :
+    (∃ r c : Fin 2 → Fin 6, ∀ i j, table (r i) (c j) = decide (i = j)) ∧
+    ∀ (q : ℕ) (r c : Fin q → Fin 6), (∀ i j, table (r i) (c j) = decide (i = j)) → q ≤ 2 := by
+  constructor
+  · exact ⟨![0, 2], ![1, 4], by decide +kernel⟩
+  · intro q r c diag
+    by_contra tooLarge
+    let f : Fin 3 → Fin q := Fin.castLE (by omega)
+    apply no_identity_three
+    refine ⟨r ∘ f, c ∘ f, ?_⟩
+    intro i j
+    simpa [Function.comp_def, f, Fin.ext_iff] using diag (f i) (f j)
+
+end Table6661853679
+end PEqualNP.DiagonalRestriction
