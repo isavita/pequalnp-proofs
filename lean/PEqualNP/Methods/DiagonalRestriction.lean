@@ -183,4 +183,76 @@ theorem twoCopy_cut_needs_four_bits (K : Type*) [Field K] {h : ℕ}
 
 end Table1567445865
 
+/-- A rectangle containing two marked cells must contain both crossed cells. -/
+theorem foolingSet_cover_lower_bound {ι α β : Type*} [Fintype ι] {k : ℕ}
+    (A : α → β → Bool) (row : ι → α) (col : ι → β)
+    (marked : ∀ i, A (row i) (col i) = true)
+    (separate : ∀ i j, A (row i) (col j) = true → A (row j) (col i) = true → i = j)
+    (left : Fin k → Set α) (right : Fin k → Set β)
+    (cover : ∀ x y, A x y = true ↔ ∃ a, x ∈ left a ∧ y ∈ right a) : Fintype.card ι ≤ k := by
+  classical
+  have coversMarked (i : ι) := (cover (row i) (col i)).mp (marked i)
+  choose rect member using coversMarked
+  have injective : Function.Injective rect := by
+    intro i j eq
+    apply separate i j
+    · apply (cover _ _).mpr
+      exact ⟨rect i, (member i).1, by rw [eq]; exact (member j).2⟩
+    · apply (cover _ _).mpr
+      exact ⟨rect j, (member j).1, by rw [← eq]; exact (member i).2⟩
+  simpa only [Fintype.card_fin] using Fintype.card_le_of_injective rect injective
+
+theorem tensorPower_foolingSet_cover_lower_bound {α β : Type*} {q k : ℕ}
+    (A : α → β → Bool) (row : Fin q → α) (col : Fin q → β)
+    (marked : ∀ i, A (row i) (col i) = true)
+    (separate : ∀ i j, A (row i) (col j) = true → A (row j) (col i) = true → i = j)
+    (t : ℕ) (left : Fin k → Set (Fin t → α)) (right : Fin k → Set (Fin t → β))
+    (cover : ∀ x y, tensorPowerTable A t x y = true ↔ ∃ a, x ∈ left a ∧ y ∈ right a) :
+    q ^ t ≤ k := by
+  let rows (i : Fin t → Fin q) (s : Fin t) := row (i s)
+  let cols (i : Fin t → Fin q) (s : Fin t) := col (i s)
+  have hit (i : Fin t → Fin q) : tensorPowerTable A t (rows i) (cols i) = true := by
+    apply decide_eq_true
+    exact fun s => marked (i s)
+  have crossed (i j : Fin t → Fin q) (hij : tensorPowerTable A t (rows i) (cols j) = true)
+      (hji : tensorPowerTable A t (rows j) (cols i) = true) : i = j := by
+    change decide (∀ s, A (row (i s)) (col (j s)) = true) = true at hij
+    change decide (∀ s, A (row (j s)) (col (i s)) = true) = true at hji
+    funext s
+    exact separate (i s) (j s) (of_decide_eq_true hij s) (of_decide_eq_true hji s)
+  simpa using foolingSet_cover_lower_bound (tensorPowerTable A t) rows cols hit crossed left right cover
+
+/-- The two endpoints may each mark a bit, provided they do not both mark it. -/
+def disjointBit (x y : Fin 2) : Bool := decide (x = 0 ∨ y = 0)
+
+/-- Covering exactly the disjoint pairs of binary strings of length n requires and permits 2^n rectangles. -/
+theorem disjointness_rectangle_cover_number (n : ℕ) :
+    (∃ left right : Fin (2 ^ n) → Set (Fin n → Fin 2),
+      ∀ x y, tensorPowerTable disjointBit n x y = true ↔ ∃ i, x ∈ left i ∧ y ∈ right i) ∧
+    (∀ (k : ℕ) (left right : Fin k → Set (Fin n → Fin 2)),
+      (∀ x y, tensorPowerTable disjointBit n x y = true ↔ ∃ i, x ∈ left i ∧ y ∈ right i) →
+      2 ^ n ≤ k) := by
+  classical
+  constructor
+  · let labels : (Fin n → Fin 2) ≃ Fin (2 ^ n) := Fintype.equivFinOfCardEq (by simp)
+    refine ⟨fun i => {labels.symm i}, fun i => {y | tensorPowerTable disjointBit n (labels.symm i) y = true}, ?_⟩
+    intro x y
+    constructor
+    · intro h
+      refine ⟨labels x, ?_, ?_⟩
+      · simp
+      · simpa using h
+    · rintro ⟨i, hx, hy⟩
+      have eq : x = labels.symm i := hx
+      change tensorPowerTable disjointBit n (labels.symm i) y = true at hy
+      rw [eq]
+      exact hy
+  · intro k left right cover
+    let rows : Fin 2 → Fin 2 := id
+    let cols : Fin 2 → Fin 2 := ![1, 0]
+    have marked : ∀ i, disjointBit (rows i) (cols i) = true := by decide +kernel
+    have separate : ∀ i j, disjointBit (rows i) (cols j) = true →
+        disjointBit (rows j) (cols i) = true → i = j := by decide +kernel
+    exact tensorPower_foolingSet_cover_lower_bound disjointBit rows cols marked separate n left right cover
+
 end PEqualNP.DiagonalRestriction
