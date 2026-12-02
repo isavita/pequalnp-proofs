@@ -11,7 +11,7 @@ Restricting a table to a copy of this matrix gives a certificate over every fiel
 two Euclidean sites, the paper assigns this diagonal the distance between the sites
 times the base-two logarithm of `q`. The distance-weighted log-rank inequality below
 records the resulting two-site estimate.
-[Euclidean geometry in the asymptotic spectrum of tensors, Theorem 1.1 and §2.1](https://raw.githubusercontent.com/openai/math/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/paper.pdf#page=2)
+[Euclidean prices, Theorem 1.1](https://raw.githubusercontent.com/openai/math/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/paper.pdf#page=2) · [Spectral prices and shared labels, §§2.1–2.2](https://raw.githubusercontent.com/openai/math/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/paper.pdf#page=7)
 
 For a network cut, supply its factorization through the boundary alphabet as
 `factors`. For a Boolean rectangle cover, supply an exact union of rectangles as
@@ -110,6 +110,76 @@ lemma binary_cut_needs_two_bits (K : Type*) [Field K] {h : ℕ}
   by_contra small
   have cases : h = 0 ∨ h = 1 := by omega
   rcases cases with rfl | rfl <;> norm_num at bound
+
+end Table1567445865
+
+/-- The incidence table for independent copies accepts when every coordinate accepts. -/
+def tensorPowerTable {α β : Type*} (A : α → β → Bool) (t : ℕ)
+    (x : Fin t → α) (y : Fin t → β) : Bool :=
+  decide (∀ s, A (x s) (y s) = true)
+
+/-- Tensoring a diagonal witness for each copy gives one witness with a tuple of labels. -/
+theorem tensorPower_diagonal {α β : Type*} {q : ℕ} (A : α → β → Bool)
+    (row : Fin q → α) (col : Fin q → β)
+    (diag : ∀ i j, A (row i) (col j) = decide (i = j)) (t : ℕ) :
+    ∃ (rows : Fin (q ^ t) → (Fin t → α)) (cols : Fin (q ^ t) → (Fin t → β)),
+      ∀ i j, tensorPowerTable A t (rows i) (cols j) = decide (i = j) := by
+  classical
+  let labels : (Fin t → Fin q) ≃ Fin (q ^ t) := Fintype.equivFinOfCardEq (by simp)
+  refine ⟨fun i s => row (labels.symm i s), fun i s => col (labels.symm i s), ?_⟩
+  intro i j
+  by_cases eq : i = j
+  · subst j
+    simp [tensorPowerTable, diag]
+  · have differ : ¬ ∀ s, labels.symm i s = labels.symm j s :=
+      fun pointwise => eq (labels.symm.injective (funext pointwise))
+    simp [tensorPowerTable, diag, differ, eq]
+
+theorem tensorPower_rank_lower_bound (K : Type*) [Field K] {α β : Type*} [Fintype β]
+    {q : ℕ} (A : α → β → Bool) (row : Fin q → α) (col : Fin q → β)
+    (diag : ∀ i j, A (row i) (col j) = decide (i = j)) (t : ℕ) :
+    q ^ t ≤ (incidenceMatrix K (tensorPowerTable A t)).rank := by
+  obtain ⟨rows, cols, diagonal⟩ := tensorPower_diagonal A row col diag t
+  exact rank_lower_bound K (tensorPowerTable A t) rows cols diagonal
+
+theorem tensorPower_distance_mul_log_rank_lower_bound (K X : Type*) [Field K] [PseudoMetricSpace X]
+    {α β : Type*} [Fintype β] {q : ℕ} (hq : 0 < q)
+    (A : α → β → Bool) (row : Fin q → α) (col : Fin q → β)
+    (diag : ∀ i j, A (row i) (col j) = decide (i = j)) (t : ℕ) (x y : X) :
+    dist x y * ((t : ℝ) * Real.logb 2 (q : ℝ)) ≤
+      dist x y * Real.logb 2 ((incidenceMatrix K (tensorPowerTable A t)).rank : ℝ) := by
+  obtain ⟨rows, cols, diagonal⟩ := tensorPower_diagonal A row col diag t
+  have bound := distance_mul_log_rank_lower_bound K X (pow_pos hq t)
+    (tensorPowerTable A t) rows cols diagonal x y
+  simpa only [Nat.cast_pow, Real.logb_pow] using bound
+
+theorem tensorPower_cover_lower_bound {α β : Type*} {q k : ℕ}
+    (A : α → β → Bool) (row : Fin q → α) (col : Fin q → β)
+    (diag : ∀ i j, A (row i) (col j) = decide (i = j)) (t : ℕ)
+    (left : Fin k → Set (Fin t → α)) (right : Fin k → Set (Fin t → β))
+    (cover : ∀ x y, tensorPowerTable A t x y = true ↔ ∃ a, x ∈ left a ∧ y ∈ right a) :
+    q ^ t ≤ k := by
+  obtain ⟨rows, cols, diagonal⟩ := tensorPower_diagonal A row col diag t
+  exact rectangle_cover_lower_bound (tensorPowerTable A t) rows cols diagonal left right cover
+
+namespace Table1567445865
+
+theorem twoCopy_rectangle_cover {k : ℕ} (left right : Fin k → Set (Fin 2 → Fin 6))
+    (cover : ∀ x y, tensorPowerTable table 2 x y = true ↔ ∃ a, x ∈ left a ∧ y ∈ right a) :
+    9 ≤ k := by
+  exact tensorPower_cover_lower_bound table row col diagonal 2 left right cover
+
+theorem twoCopy_cut_needs_four_bits (K : Type*) [Field K] {h : ℕ}
+    (L : Matrix (Fin 2 → Fin 6) (Fin (2 ^ h)) K) (R : Matrix (Fin (2 ^ h)) (Fin 2 → Fin 6) K)
+    (factors : incidenceMatrix K (tensorPowerTable table 2) = L * R) : 4 ≤ h := by
+  obtain ⟨rows, cols, diag⟩ := tensorPower_diagonal table row col diagonal 2
+  have bound : 9 ≤ 2 ^ h :=
+    binary_cut_capacity K (tensorPowerTable table 2) rows cols diag L R factors
+  by_contra small
+  have atMost : h ≤ 3 := by omega
+  have power : (2 : ℕ) ^ h ≤ 2 ^ 3 := Nat.pow_le_pow_right (by decide) atMost
+  norm_num at power
+  omega
 
 end Table1567445865
 
