@@ -1,0 +1,116 @@
+import Mathlib.LinearAlgebra.Matrix.Rank
+import Mathlib.Analysis.SpecialFunctions.Log.Base
+import Mathlib.Data.Fin.VecNotation
+import Mathlib.Tactic
+
+/-!
+# Diagonal restrictions of Boolean communication matrices
+
+A shared label with `q` possible values has the identity matrix as its two-party tensor.
+Restricting a table to a copy of this matrix gives a certificate over every field. For
+two Euclidean sites, the paper assigns this diagonal the distance between the sites
+times the base-two logarithm of `q`. The distance-weighted log-rank inequality below
+records the resulting two-site estimate.
+[Euclidean geometry in the asymptotic spectrum of tensors, Theorem 1.1 and §2.1](https://raw.githubusercontent.com/openai/math/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/paper.pdf#page=2)
+
+For a network cut, supply its factorization through the boundary alphabet as
+`factors`. For a Boolean rectangle cover, supply an exact union of rectangles as
+`cover`. The rectangles may overlap. The example uses zero-based row and column
+indices from P vs NP desk unit `L-meta-124683`.
+-/
+
+namespace PEqualNP.DiagonalRestriction
+
+def incidenceMatrix (K : Type*) [Zero K] [One K] {α β : Type*}
+    (A : α → β → Bool) : Matrix α β K :=
+  fun x y => if A x y then 1 else 0
+
+theorem rank_lower_bound (K : Type*) [Field K] {α β : Type*} [Fintype β]
+    {q : ℕ} (A : α → β → Bool) (row : Fin q → α) (col : Fin q → β)
+    (diag : ∀ i j, A (row i) (col j) = decide (i = j)) :
+    q ≤ (incidenceMatrix K A).rank := by
+  classical
+  have minor : (incidenceMatrix K A).submatrix row col = 1 := by
+    ext i j
+    by_cases h : i = j <;> simp [Matrix.submatrix, incidenceMatrix, Matrix.one_apply, diag, h]
+  have h := (incidenceMatrix K A).rank_submatrix_le row col
+  simpa only [minor, Matrix.rank_one, Fintype.card_fin] using h
+
+theorem distance_mul_log_rank_lower_bound (K X : Type*) [Field K] [PseudoMetricSpace X]
+    {α β : Type*} [Fintype β] {q : ℕ} (hq : 0 < q)
+    (A : α → β → Bool) (row : Fin q → α) (col : Fin q → β)
+    (diag : ∀ i j, A (row i) (col j) = decide (i = j)) (x y : X) :
+    dist x y * Real.logb 2 (q : ℝ) ≤
+      dist x y * Real.logb 2 ((incidenceMatrix K A).rank : ℝ) := by
+  apply mul_le_mul_of_nonneg_left _ dist_nonneg
+  apply Real.logb_le_logb_of_le (by norm_num)
+  · exact_mod_cast hq
+  · exact_mod_cast rank_lower_bound K A row col diag
+
+theorem rectangle_cover_lower_bound {α β : Type*} {q k : ℕ}
+    (A : α → β → Bool) (row : Fin q → α) (col : Fin q → β)
+    (diag : ∀ i j, A (row i) (col j) = decide (i = j))
+    (left : Fin k → Set α) (right : Fin k → Set β)
+    (cover : ∀ x y, A x y = true ↔ ∃ t, x ∈ left t ∧ y ∈ right t) : q ≤ k := by
+  classical
+  have hit (i : Fin q) : ∃ t, row i ∈ left t ∧ col i ∈ right t :=
+    (cover _ _).mp (by simp [diag])
+  choose label member using hit
+  have injective : Function.Injective label := by
+    intro i j same
+    have crossed : A (row i) (col j) = true :=
+      (cover _ _).mpr ⟨label i, (member i).1, same ▸ (member j).2⟩
+    simpa only [diag, decide_eq_true_eq] using crossed
+  simpa only [Fintype.card_fin] using Fintype.card_le_of_injective label injective
+
+/-- A factorization through a finite boundary alphabet needs at least as many
+states as the diagonal has labels. -/
+theorem cut_alphabet_lower_bound (K : Type*) [Field K] {α β σ : Type*}
+    [Fintype β] [Fintype σ] {q : ℕ} (A : α → β → Bool)
+    (row : Fin q → α) (col : Fin q → β)
+    (diag : ∀ i j, A (row i) (col j) = decide (i = j))
+    (L : Matrix α σ K) (R : Matrix σ β K) (factors : incidenceMatrix K A = L * R) :
+    q ≤ Fintype.card σ := by
+  calc
+    q ≤ (incidenceMatrix K A).rank := rank_lower_bound K A row col diag
+    _ = (L * R).rank := congrArg Matrix.rank factors
+    _ ≤ L.rank := Matrix.rank_mul_le_left L R
+    _ ≤ Fintype.card σ := Matrix.rank_le_card_width L
+
+theorem binary_cut_capacity (K : Type*) [Field K] {α β : Type*}
+    [Fintype β] {q h : ℕ} (A : α → β → Bool) (row : Fin q → α) (col : Fin q → β)
+    (diag : ∀ i j, A (row i) (col j) = decide (i = j))
+    (L : Matrix α (Fin (2 ^ h)) K) (R : Matrix (Fin (2 ^ h)) β K)
+    (factors : incidenceMatrix K A = L * R) : q ≤ 2 ^ h := by
+  simpa only [Fintype.card_fin] using
+    cut_alphabet_lower_bound K A row col diag L R factors
+
+namespace Table1567445865
+
+def table (x y : Fin 6) : Bool := (1567445865 : ℕ).testBit (6 * x.val + y.val)
+
+def row : Fin 3 → Fin 6 := ![0, 1, 3]
+
+def col : Fin 3 → Fin 6 := ![5, 2, 1]
+
+lemma diagonal : ∀ i j, table (row i) (col j) = decide (i = j) := by decide +kernel
+
+lemma table_log_rank (K X : Type*) [Field K] [PseudoMetricSpace X] (x y : X) :
+    dist x y * Real.logb 2 3 ≤ dist x y * Real.logb 2 ((incidenceMatrix K table).rank : ℝ) :=
+  distance_mul_log_rank_lower_bound K X (by decide) table row col diagonal x y
+
+lemma table_cover {k : ℕ} (left right : Fin k → Set (Fin 6))
+    (cover : ∀ x y, table x y = true ↔ ∃ t, x ∈ left t ∧ y ∈ right t) : 3 ≤ k :=
+  rectangle_cover_lower_bound table row col diagonal left right cover
+
+lemma binary_cut_needs_two_bits (K : Type*) [Field K] {h : ℕ}
+    (L : Matrix (Fin 6) (Fin (2 ^ h)) K) (R : Matrix (Fin (2 ^ h)) (Fin 6) K)
+    (factors : incidenceMatrix K table = L * R) : 2 ≤ h := by
+  have bound := binary_cut_capacity K table row col diagonal L R factors
+  by_contra small
+  have cases : h = 0 ∨ h = 1 := by omega
+  rcases cases with rfl | rfl <;> norm_num at bound
+
+end Table1567445865
+
+end PEqualNP.DiagonalRestriction
