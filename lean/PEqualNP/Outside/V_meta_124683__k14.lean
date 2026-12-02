@@ -10,6 +10,7 @@ import PEqualNP.Defs.NotBracket
 
 namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
 
+
 open PEqualNP.CircuitLowerBounds PEqualNP.MetaComplexity
 
 section Live
@@ -4118,13 +4119,61 @@ lemma enumerateSublists_eq {α : Type} (ls : List α) : enumerateSublists ls = l
   | nil => rfl
   | cons a ls ih => rw [enumerateSublists, prependChoices_eq, ih, List.sublists_cons, List.bind_eq_flatMap]
 
-theorem prove_submat {M target ngoal m60 guard binit K nu : ℕ} {lanes : List (ℕ × ℕ)} {inpw : List W}
-    (hchk : checkNode M target ngoal m60 guard binit K lanes inpw = true)
-    (hL : ∀ p ∈ lanes, SubRefute p.1 (p.2 - 1) nu)
-    (hRoots : (((enumerateSublists inpw).filter (okRoot m60 guard binit K)).map (fun l => (⟨0, Nat.sub binit (sumC l), l⟩ : St))).all
-      (fun s => !noptF M target ngoal m60 guard K nu s.ls s.pz s.ws) = true) :
-    SubRefute M K nu := by
-  unfold checkNode at hchk
+def localInputs (raw : List ℕ) (m : ℕ) : Finset ℕ :=
+  (raw.map (· &&& m)).toFinset.filter (fun v => v ≠ 0 ∧ v ≠ m)
+
+def localRefute (raw : List ℕ) (m k nu : ℕ) : Prop :=
+  ¬ build (bopM m) (uopM m) (TARGET_FULL &&& m) k nu (localInputs raw m)
+
+def checkInputs (raw : List ℕ) (M target ngoal m60 guard binit K : ℕ) (lanes : List (ℕ × ℕ)) (inpw : List W) : Bool :=
+  let pairs := mkPairs M target (List.range NM)
+  Nat.beq (Nat.land M CELL_FULL) M &&
+  Nat.beq target (Nat.land TARGET_FULL M) && !Nat.beq target 0 && !Nat.beq target M &&
+  Nat.beq ngoal (Nat.xor M target) &&
+  Nat.beq m60 (2 ^ pairs.length - 1) &&
+  Nat.beq guard (packedGuard lanes.length) &&
+  Nat.beq binit (packedBInit K lanes) &&
+  Nat.ble K 30 &&
+  lanes.all (fun p => Nat.beq (Nat.land p.1 M) p.1 &&
+    !Nat.beq (Nat.land TARGET_FULL p.1) 0 && !Nat.beq (Nat.land TARGET_FULL p.1) p.1 &&
+    Nat.ble 1 p.2 && Nat.ble p.2 31) &&
+  decide (inpw.map W.tt).Nodup &&
+  inpw.all (checkW M pairs lanes) &&
+  raw.all (fun x => let y := Nat.land x M; Nat.beq y 0 || Nat.beq y M || (inpw.map W.tt).contains y) &&
+  inpw.all (fun w => (raw.map (fun x => Nat.land x M)).contains w.tt)
+
+def cutAssumptions (raw : List ℕ) (area value nu : ℕ) (cuts : List (ℕ × ℕ)) : Prop :=
+  ∀ p ∈ cuts, p.1 &&& area = p.1 ∧ value &&& p.1 ≠ 0 ∧ value &&& p.1 ≠ p.1 ∧
+    1 ≤ p.2 ∧ ¬ build (bopM p.1) (uopM p.1) (value &&& p.1) (p.2 - 1) nu (localInputs raw p.1)
+
+def feasibleBranch (raw : List ℕ) (area value : ℕ) (cuts : List (ℕ × ℕ)) (nuLimit k nu : ℕ)
+    (state : St) : Prop :=
+  cutAssumptions raw area value nuLimit cuts ∧
+    ∃ zs : List ℕ, zs.length ≤ k ∧ (state.ws.map W.tt).Nodup ∧
+      (∀ w ∈ state.ws, WWF area (mkPairs area value (List.range NM)) cuts w) ∧
+      LaneInv (localInputs raw) cuts nuLimit nu k state.pz state.ws ∧
+      livePor (bopM area) (uopM area) value nu state.ls zs (state.ws.map W.tt).toFinset
+
+theorem dismissSearch {raw : List ℕ} {area value : ℕ} {cuts : List (ℕ × ℕ)} {nuLimit k nu : ℕ}
+    {state : St} {pairsMask guard : ℕ} (positive : value ≠ 0) (negative : value ≠ area)
+    (hm : 2 ^ (mkPairs area value (List.range NM)).length - 1 = pairsMask)
+    (hg : packedGuard cuts.length = guard)
+    (reject : !noptF area value (area ^^^ value) pairsMask guard k nu state.ls state.pz state.ws = true) :
+    ¬ feasibleBranch raw area value cuts nuLimit k nu state := by
+  rintro ⟨bounds, zs, length, unique, wellFormed, invariant, trace⟩
+  have found := noptF_complete positive negative (valid_mkPairs area value (List.range NM))
+    bounds k nu state.ls state.pz zs state.ws unique wellFormed invariant trace length
+  rw [hm, hg] at found
+  rw [found] at reject
+  exact Bool.noConfusion reject
+
+theorem checkPreparedRoots {raw : List ℕ} {M target ngoal m60 guard binit K nu : ℕ} {lanes : List (ℕ × ℕ)} {inpw : List W}
+    (hchk : checkInputs raw M target ngoal m60 guard binit K lanes inpw = true)
+    (hL : ∀ p ∈ lanes, localRefute raw p.1 (p.2 - 1) nu)
+    (excluded : ∀ l ∈ (enumerateSublists inpw).filter (okRoot m60 guard binit K),
+      ¬ feasibleBranch raw M target lanes nu K nu ⟨0, binit - sumC l, l⟩) :
+    localRefute raw M K nu := by
+  unfold checkInputs at hchk
   simp only [Bool.and_eq_true, Bool.not_eq_true', Nat.beq_eq, Nat.ble_eq, land_eq, xor_eq,
     decide_eq_true_eq, List.all_eq_true, Bool.or_eq_true, List.contains_iff_mem] at hchk
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hM_sub, ht_eq⟩, ht0_b⟩, ht1_b⟩, hngoal⟩, hm60⟩, hguard⟩, hbinit⟩, hK30⟩, hL_chk⟩, hnd_inpw⟩, hwf_inpw⟩, hcov_inpw⟩, hsub_inpw⟩ := hchk
@@ -4134,7 +4183,7 @@ theorem prove_submat {M target ngoal m60 guard binit K nu : ℕ} {lanes : List (
   have hpairs : ∀ pq ∈ pairs, M.testBit pq.1 = true ∧ target.testBit pq.1 = true ∧
       M.testBit pq.2 = true ∧ target.testBit pq.2 = false := valid_mkPairs M target (List.range NM)
   have hL_props : ∀ p ∈ lanes, p.1 &&& M = p.1 ∧ target &&& p.1 ≠ 0 ∧ target &&& p.1 ≠ p.1 ∧
-      1 ≤ p.2 ∧ ¬ build (bopM p.1) (uopM p.1) (target &&& p.1) (p.2 - 1) nu (avM p.1) := by
+      1 ≤ p.2 ∧ ¬ build (bopM p.1) (uopM p.1) (target &&& p.1) (p.2 - 1) nu (localInputs raw p.1) := by
     intro p hp
     obtain ⟨⟨⟨⟨hp_sub, htp0⟩, htp1⟩, hp1⟩, _⟩ := hL_chk p hp
     have htp_eq : target &&& p.1 = TARGET_FULL &&& p.1 := by
@@ -4165,7 +4214,7 @@ theorem prove_submat {M target ngoal m60 guard binit K nu : ℕ} {lanes : List (
     · rintro ⟨w, ⟨_, hwS⟩, rfl⟩; exact hwS
     · intro hxS
       have hx_av := hS_sub hxS
-      simp only [avM, Finset.mem_filter, List.mem_toFinset, List.mem_map] at hx_av
+      simp only [localInputs, Finset.mem_filter, List.mem_toFinset, List.mem_map] at hx_av
       rcases hx_av with ⟨⟨u, hu_in, rfl⟩, hx0, hx1⟩
       rcases hcov_inpw u hu_in with (h0 | h1) | hmem
       · exact absurd h0 hx0
@@ -4184,7 +4233,7 @@ theorem prove_submat {M target ngoal m60 guard binit K nu : ℕ} {lanes : List (
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx]; exact List.getElem_mem hidx
     have := hL_bnd _ hmem
     rw [hbi.2 idx hidx, (hsc.2 idx hidx).1]; have := (hsc.2 idx hidx).2; omega)
-  have hinv_l : LaneInv avM lanes nu nu K (binit - sumC l) l := by
+  have hinv_l : LaneInv (localInputs raw) lanes nu nu K (binit - sumC l) l := by
     rw [hbinit]
     refine ⟨hsub_bi.1, fun idx hidx => ?_⟩
     have hmem : lanes.getD idx (0, 0) ∈ lanes := by
@@ -4193,7 +4242,7 @@ theorem prove_submat {M target ngoal m60 guard binit K nu : ℕ} {lanes : List (
     have hlb := hL_bnd _ hmem
     rw [hsub_bi.2 idx hidx, hbi.2 idx hidx, (hsc.2 idx hidx).1]
     have hsl := (hsc.2 idx hidx).2
-    refine ⟨by omega, 0, 0, avM (lanes.getD idx (0, 0)).1, by omega, Finset.Subset.refl _, ?_, by omega⟩
+    refine ⟨by omega, 0, 0, (localInputs raw) (lanes.getD idx (0, 0)).1, by omega, Finset.Subset.refl _, ?_, by omega⟩
     intro w hw
     have hw_inpw : w ∈ inpw := (List.mem_filter.mp hw).1
     obtain ⟨u, hu_in, hu_eq⟩ := List.mem_map.mp (hsub_inpw w hw_inpw)
@@ -4264,12 +4313,47 @@ theorem prove_submat {M target ngoal m60 guard binit K nu : ℕ} {lanes : List (
       · rw [hm60]; exact disjPair_of_live hpairs hl_nd hwf_l htr' hzs_le h
       · rfl
   have hl_root : l ∈ (enumerateSublists inpw).filter (okRoot m60 guard binit K) := List.mem_filter.mpr ⟨hl_sub, hok⟩
-  have h1 := noptF_complete ht0 ht1 hpairs hL_props K nu 0 (binit - sumC l) zs l hl_nd hwf_l hinv_l hpor' hzs_le
-  rw [← hngoal, ← hm60, ← hguard] at h1
-  have h2 := List.all_eq_true.mp hRoots ⟨0, Nat.sub binit (sumC l), l⟩ (List.mem_map.mpr ⟨l, hl_root, rfl⟩)
-  change !noptF M target ngoal m60 guard K nu 0 (binit - sumC l) l = true at h2
-  rw [h1] at h2; exact Bool.noConfusion h2
+  exact excluded l hl_root ⟨hL_props, zs, hzs_le, hl_nd, hwf_l, hinv_l, hpor'⟩
 
+theorem checkLocalSearch {raw : List ℕ} {M target ngoal m60 guard binit K nu : ℕ} {lanes : List (ℕ × ℕ)} {inpw : List W}
+    (hchk : checkInputs raw M target ngoal m60 guard binit K lanes inpw = true)
+    (hL : ∀ p ∈ lanes, localRefute raw p.1 (p.2 - 1) nu)
+    (hRoots : (((enumerateSublists inpw).filter (okRoot m60 guard binit K)).map (fun l => (⟨0, Nat.sub binit (sumC l), l⟩ : St))).all
+      (fun s => !noptF M target ngoal m60 guard K nu s.ls s.pz s.ws) = true) :
+    localRefute raw M K nu := by
+  have settings := hchk
+  unfold checkInputs at settings
+  simp only [Bool.and_eq_true, Bool.not_eq_true', Nat.beq_eq, Nat.ble_eq, land_eq, xor_eq] at settings
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨_, _⟩, pos⟩, neg⟩, opposite⟩, comparisons⟩, guardEq⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := settings
+  apply checkPreparedRoots hchk hL
+  intro l hl
+  apply dismissSearch (fun e => by simp [e] at pos) (fun e => by simp [e] at neg) comparisons.symm guardEq.symm
+  have result := List.all_eq_true.mp hRoots ⟨0, binit - sumC l, l⟩ (List.mem_map.mpr ⟨l, hl, rfl⟩)
+  simpa [opposite] using result
+
+theorem restrictSupport {raw : List ℕ} {M area k budget nu target : ℕ} (wires : List W)
+    (inside : area &&& M = area)
+    (localTarget : target &&& area = TARGET_FULL &&& area)
+    (positive : target &&& area ≠ 0) (negative : target &&& area ≠ area)
+    (loss : k ≤ budget + ((wires.map W.tt).toFinset.filter (fun w => isFlatOn area w = true)).card)
+    (covered : (wires.map W.tt).all (fun w =>
+      let v := w &&& area
+      (v == 0 || v == area) || decide (v ∈ localInputs raw area)) = true)
+    (floor : localRefute raw area budget nu) (zs : List ℕ) (steps : zs.length ≤ k)
+    (trace : liveTrace (bopM M) (uopM M) target nu zs (wires.map W.tt).toFinset) : False := by
+  have available : ∀ w ∈ (wires.map W.tt).toFinset, inAvailM area (localInputs raw area) (w &&& area) := by
+    intro w hw
+    have test := List.all_eq_true.mp covered w (List.mem_toFinset.mp hw)
+    simp only [Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at test
+    exact test.elim (fun h => h.elim Or.inl (fun h => Or.inr (Or.inl h))) (fun h => Or.inr (Or.inr h))
+  obtain ⟨n, negations, hn, hu, builds⟩ :=
+    liveTrace_proj_submat inside positive negative zs _ _ trace available
+  rw [localTarget] at builds
+  exact floor (build_mono_u (build_mono builds (by omega)) hu)
+
+lemma strengthenAvailability {raw : List ℕ} {m k nu : ℕ} (included : localInputs raw m ⊆ avM m)
+    (base : SubRefute m k nu) : localRefute raw m k nu :=
+  fun bad => base (build_subset bad included)
 def step (w : List Bool) (g : Gate) : List Bool :=
   w ++ [g.op.eval (g.inputs.map fun i => w.getD i false)]
 
@@ -4691,6 +4775,7 @@ lemma hINP_cov : (List.range 12).all (fun i =>
     Nat.beq x 0 || Nat.beq x CELL_FULL || (INP_ALL.map (fun u => Nat.land u CELL_FULL)).contains x) = true := by decide +kernel
 lemma hGOAL_eq : enc (allCells.map (fun p => (1567445865 : ℕ).testBit (6 * p.1.val + p.2.val))) = TARGET_FULL := by decide +kernel
 
+
 def PieceProofs {α : Type} (states : List α) (test : α → Bool) : List ℕ → ℕ → Prop
   | [], start => (states.drop start).all test = true
   | n :: more, start => ((states.drop start).take n).all test = true ∧
@@ -4705,19 +4790,2494 @@ theorem all_of_pieces {α : Type} (states : List α) (test : α → Bool) (lengt
     | cons n more ih => exact all_next states test start n h.1 (ih (start + n) h.2)
   exact fromIndex lengths 0 pieces
 
-theorem split_one_not {cell target ngoal m60 guard k : ℕ} {roots : List St}
-    (binary unary : List ℕ)
-    (miss : roots.all (fun s => !isGoalW target s.ws) = true)
-    (b : PieceProofs (roots.flatMap (kidsLB cell m60 guard (k + 2)))
-      (fun s => !noptF cell target ngoal m60 guard (k + 2) 1 s.ls s.pz s.ws) binary 0)
-    (u : PieceProofs (roots.flatMap (kidsLU cell m60 guard (k + 2)))
-      (fun s => !noptF cell target ngoal m60 guard (k + 2) 0 s.ls s.pz s.ws) unary 0) :
-    roots.all (fun s => !noptF cell target ngoal m60 guard (k + 3) 1 s.ls s.pz s.ws) = true :=
-  expand_refute cell target ngoal m60 guard k 1 roots miss
-    (all_of_pieces _ _ binary b) (all_of_pieces _ _ unary u)
 
 def packedInput (tt lo hi a b : ℕ) : W :=
   ⟨tt, lo, hi, lo &&& (lo ^^^ hi), lo ^^^ hi, a, b, a ||| b⟩
+
+
+end CircP
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+def inputWords (raw : List ℕ) (area value : ℕ) (cuts : List (ℕ × ℕ)) : List W :=
+  let comparisons := mkPairs area value (List.range NM)
+  let restricted := (raw.map (· &&& area)).filter (fun w => !Nat.beq w 0 && !Nat.beq w area)
+  (dedupNat restricted []).map (mkW comparisons cuts)
+
+def initialStates (words : List W) (comparisons guard allowance k : ℕ) : List St :=
+  ((enumerateSublists words).filter (okRoot comparisons guard allowance k)).map
+    (fun root => ⟨0, allowance - sumC root, root⟩)
+
+def acceptedCut (raw : List ℕ) (area k nu : ℕ) : Bool :=
+  let value := TARGET_FULL &&& area
+  let comparisons := 2 ^ (mkPairs area value (List.range NM)).length - 1
+  let words := inputWords raw area value []
+  checkInputs raw area value (area ^^^ value) comparisons 0 0 k [] words &&
+    (initialStates words comparisons 0 0 k).all
+      (fun s => !noptF area value (area ^^^ value) comparisons 0 k nu s.ls s.pz s.ws)
+
+theorem verifiedCut {raw : List ℕ} {area k nu : ℕ} (certificate : acceptedCut raw area k nu = true) :
+    localRefute raw area k nu := by
+  unfold acceptedCut at certificate
+  simp only [Bool.and_eq_true] at certificate
+  obtain ⟨configuration, branches⟩ := certificate
+  exact checkLocalSearch configuration ball_nil branches
+
+def coversSupport (raw : List ℕ) (m value k area budget : ℕ) (wires : List W) : Bool :=
+  let bits := wires.map W.tt
+  (area &&& m == area) && (value &&& area == TARGET_FULL &&& area) &&
+    !(value &&& area == 0) && !(value &&& area == area) &&
+    Nat.ble k (budget + (bits.toFinset.filter (fun w => isFlatOn area w = true)).card) &&
+    bits.all (fun w =>
+      let v := w &&& area
+      (v == 0 || v == area) || decide (v ∈ localInputs raw area))
+
+theorem coveredSupport {raw : List ℕ} {m value k area budget nu : ℕ} {wires : List W}
+    (h : coversSupport raw m value k area budget wires = true)
+    (no : localRefute raw area budget nu) (zs : List ℕ) (length : zs.length ≤ k)
+    (tr : liveTrace (bopM m) (uopM m) value nu zs (wires.map W.tt).toFinset) : False := by
+  unfold coversSupport at h
+  simp only [Bool.and_eq_true, Bool.not_eq_true', Nat.ble_eq, beq_iff_eq] at h
+  obtain ⟨⟨⟨⟨⟨sub, target⟩, zero⟩, all⟩, count⟩, available⟩ := h
+  exact restrictSupport wires sub target (fun e => by simp [e] at zero)
+    (fun e => by simp [e] at all) count available no zs length tr
+
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+theorem dismissRestriction {raw basis : List ℕ} {area value region budget : ℕ}
+    {cuts : List (ℕ × ℕ)} {nuLimit k nu : ℕ} {state : St}
+    (covered : coversSupport basis area value k region budget state.ws = true)
+    (certificate : localRefute basis region budget nu) :
+    ¬ feasibleBranch raw area value cuts nuLimit k nu state := by
+  rintro ⟨_, zs, length, _, _, _, trace⟩
+  exact coveredSupport covered certificate zs length (livePor_to_trace trace)
+
+
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+theorem checkStartingSet {raw : List ℕ} {M target ngoal m60 guard binit K nu : ℕ} {lanes : List (ℕ × ℕ)} {inpw : List W}
+    (hchk : checkInputs raw M target ngoal m60 guard binit K lanes inpw = true)
+    (hL : ∀ p ∈ lanes, localRefute raw p.1 (p.2 - 1) nu)
+    (excluded : okRoot m60 guard binit K inpw = true →
+      ¬ feasibleBranch raw M target lanes nu K nu ⟨0, binit - sumC inpw, inpw⟩)
+    (zs : List ℕ) (hzs_le : zs.length ≤ K)
+    (hpor' : livePor (bopM M) (uopM M) target nu 0 zs (inpw.map W.tt).toFinset) : False := by
+  unfold checkInputs at hchk
+  simp only [Bool.and_eq_true, Bool.not_eq_true', Nat.beq_eq, Nat.ble_eq, land_eq, xor_eq,
+    decide_eq_true_eq, List.all_eq_true, Bool.or_eq_true, List.contains_iff_mem] at hchk
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hM_sub, ht_eq⟩, ht0_b⟩, ht1_b⟩, hngoal⟩, hm60⟩, hguard⟩, hbinit⟩, hK30⟩, hL_chk⟩, hnd_inpw⟩, hwf_inpw⟩, hcov_inpw⟩, hsub_inpw⟩ := hchk
+  have ht0 : target ≠ 0 := fun he => by simp [he] at ht0_b
+  have ht1 : target ≠ M := fun he => by simp [he] at ht1_b
+  let pairs := mkPairs M target (List.range NM)
+  have hpairs : ∀ pq ∈ pairs, M.testBit pq.1 = true ∧ target.testBit pq.1 = true ∧
+      M.testBit pq.2 = true ∧ target.testBit pq.2 = false := valid_mkPairs M target (List.range NM)
+  have hL_props : ∀ p ∈ lanes, p.1 &&& M = p.1 ∧ target &&& p.1 ≠ 0 ∧ target &&& p.1 ≠ p.1 ∧
+      1 ≤ p.2 ∧ ¬ build (bopM p.1) (uopM p.1) (target &&& p.1) (p.2 - 1) nu (localInputs raw p.1) := by
+    intro p hp
+    obtain ⟨⟨⟨⟨hp_sub, htp0⟩, htp1⟩, hp1⟩, _⟩ := hL_chk p hp
+    have htp_eq : target &&& p.1 = TARGET_FULL &&& p.1 := by
+      rw [ht_eq, Nat.and_assoc, Nat.and_comm M p.1, hp_sub]
+    refine ⟨hp_sub, ?_, ?_, hp1, ?_⟩
+    · rw [htp_eq]; intro he; simp [he] at htp0
+    · rw [htp_eq]; intro he; simp [he] at htp1
+    · rw [htp_eq]; exact hL p hp
+  have hL_bnd : ∀ p ∈ lanes, 1 ≤ p.2 ∧ p.2 ≤ 31 := by
+    intro p hp
+    have hc := hL_chk p hp
+    exact ⟨hc.1.2, hc.2⟩
+  let l := inpw
+  have hl_nd : (l.map W.tt).Nodup := hnd_inpw
+  have hwf_l : ∀ w ∈ l, WWF M pairs lanes w := fun w hw => checkW_WWF (hwf_inpw w hw)
+  have htr' := livePor_to_trace hpor'
+  have hcard_l : l.length ≤ K + 1 := by
+    have := liveTrace_card htr'
+    rw [List.toFinset_card_of_nodup hl_nd, List.length_map] at this; omega
+  have hbi := packedBInit_props K lanes (by omega) hL_bnd
+  have hsc := sumC_props hwf_l (by omega)
+  have hsub_bi := laneVal_sub_packed lanes.length (packedBInit K lanes) (sumC l) hbi.1 hsc.1 (fun idx hidx => by
+    have hmem : lanes.getD idx (0, 0) ∈ lanes := by
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx]; exact List.getElem_mem hidx
+    have := hL_bnd _ hmem
+    rw [hbi.2 idx hidx, (hsc.2 idx hidx).1]; have := (hsc.2 idx hidx).2; omega)
+  have hinv_l : LaneInv (localInputs raw) lanes nu nu K (binit - sumC l) l := by
+    rw [hbinit]
+    refine ⟨hsub_bi.1, fun idx hidx => ?_⟩
+    have hmem : lanes.getD idx (0, 0) ∈ lanes := by
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx]; exact List.getElem_mem hidx
+    have hlp := hL_props _ hmem
+    have hlb := hL_bnd _ hmem
+    rw [hsub_bi.2 idx hidx, hbi.2 idx hidx, (hsc.2 idx hidx).1]
+    have hsl := (hsc.2 idx hidx).2
+    refine ⟨by omega, 0, 0, (localInputs raw) (lanes.getD idx (0, 0)).1, by omega, Finset.Subset.refl _, ?_, by omega⟩
+    intro w hw
+    have hw_inpw : w ∈ inpw := hw
+    obtain ⟨u, hu_in, hu_eq⟩ := List.mem_map.mp (hsub_inpw w hw_inpw)
+    have hwm : w.tt &&& (lanes.getD idx (0, 0)).1 = u &&& (lanes.getD idx (0, 0)).1 := by
+      rw [← hu_eq, Nat.and_assoc, Nat.and_comm M _, hlp.1]
+    rw [hwm]
+    by_cases h0 : u &&& (lanes.getD idx (0, 0)).1 = 0
+    · exact Or.inl h0
+    · by_cases h1 : u &&& (lanes.getD idx (0, 0)).1 = (lanes.getD idx (0, 0)).1
+      · exact Or.inr (Or.inl h1)
+      · exact Or.inr (Or.inr (Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr (List.mem_map.mpr ⟨u, hu_in, rfl⟩), h0, h1⟩))
+  have hgd_l : (binit - sumC l) &&& guard = guard := by
+    rw [hguard]; exact laneInv_guard hL_props hl_nd hwf_l hinv_l htr' hzs_le
+  have hne : l.isEmpty = false := by
+    cases hl : l
+    · exfalso
+      have h1 := ncuts1_of_live hpairs hwf_l htr'
+      rw [hl, ncuts_nil] at h1
+      have hp_pos : 0 < pairs.length := by
+        have hpos : ∃ b < NM, M.testBit b = true ∧ target.testBit b = true := by
+          by_contra hall; push Not at hall
+          apply ht0; apply Nat.eq_of_testBit_eq; intro b
+          rw [Nat.zero_testBit]
+          by_cases hb' : b < NM
+          · by_cases hMb : M.testBit b = true
+            · exact Bool.eq_false_iff.mpr (hall b hb' hMb)
+            · have hm0 : M.testBit b = false := Bool.eq_false_iff.mpr hMb
+              rw [ht_eq, Nat.testBit_land, hm0, Bool.and_false]
+          · have hMb : M.testBit b = false := by
+              have := congrArg (fun n => n.testBit b) hM_sub
+              rw [Nat.testBit_land, testBit_CELL] at this; simp [hb'] at this; exact this
+            rw [ht_eq, Nat.testBit_land, hMb, Bool.and_false]
+        have hneg : ∃ b < NM, M.testBit b = true ∧ target.testBit b = false := by
+          by_contra hall; push Not at hall
+          apply ht1; apply Nat.eq_of_testBit_eq; intro b
+          by_cases hb' : b < NM
+          · by_cases hMb : M.testBit b = true
+            · have htb : target.testBit b = true := by
+                cases h : target.testBit b
+                · exact absurd h (hall b hb' hMb)
+                · rfl
+              rw [htb, hMb]
+            · have hm0 : M.testBit b = false := Bool.eq_false_iff.mpr hMb
+              rw [ht_eq, Nat.testBit_land, hm0, Bool.and_false]
+          · have hMb : M.testBit b = false := by
+              have := congrArg (fun n => n.testBit b) hM_sub
+              rw [Nat.testBit_land, testBit_CELL] at this; simp [hb'] at this; exact this
+            rw [ht_eq, Nat.testBit_land, hMb, Bool.and_false]
+        obtain ⟨p, hp1, hp2, hp3⟩ := hpos
+        obtain ⟨q, hq1, hq2, hq3⟩ := hneg
+        have hmem : (p, q) ∈ pairs := by
+          simp only [pairs, mkPairs, List.mem_flatMap, List.mem_map, List.mem_filter, List.mem_range,
+            Bool.and_eq_true, Bool.not_eq_true']
+          exact ⟨p, ⟨hp1, hp2, hp3⟩, q, ⟨hq1, hq2, hq3⟩, rfl⟩
+        exact List.length_pos_of_mem hmem
+      have hpow : 1 < 2 ^ pairs.length := Nat.one_lt_pow (Nat.ne_of_gt hp_pos) (by decide)
+      omega
+    · rfl
+  have hok : okRoot m60 guard binit K l = true := by
+    unfold okRoot
+    simp only [hne, Bool.not_false, Bool.true_and, Bool.and_eq_true, Nat.ble_eq, Nat.beq_eq, land_eq]
+    refine ⟨⟨⟨hcard_l, hgd_l⟩, ?_⟩, ?_⟩
+    · rw [hm60]
+      cases hlen : Nat.beq l.length (K + 1)
+      · simp only [Bool.not_false]; exact ncuts1_of_live hpairs hwf_l htr'
+      · simp only [Bool.not_true]; exact ncuts0_of_live hpairs hl_nd hwf_l htr' hzs_le (Nat.beq_eq.mp hlen)
+    · split_ifs with h
+      · rw [hm60]; exact disjPair_of_live hpairs hl_nd hwf_l htr' hzs_le h
+      · rfl
+  exact excluded hok ⟨hL_props, zs, hzs_le, hl_nd, hwf_l, hinv_l, hpor'⟩
+
+
+theorem transferStartingSet {raw : List ℕ} {m value : ℕ} {cuts : List (ℕ × ℕ)} {nuLimit k nu : ℕ}
+    {state : St} {wires : List W}
+    (initial : state.ls = 0) (same : (state.ws.map W.tt).toFinset = (wires.map W.tt).toFinset)
+    (impossible : ∀ zs : List ℕ, zs.length ≤ k →
+      livePor (bopM m) (uopM m) value nu 0 zs (wires.map W.tt).toFinset → False) :
+    ¬ feasibleBranch raw m value cuts nuLimit k nu state := by
+  rintro ⟨_, zs, length, _, _, _, trace⟩
+  rw [initial, same] at trace
+  exact impossible zs length trace
+
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+open PEqualNP.CircuitLowerBounds PEqualNP.MetaComplexity
+theorem refute_budget {k : ℕ} (blocked : localRefute INP_ALL CELL_FULL k 1) (C : Circuit) (hF : ∀ g ∈ C.gates, okGateN g) (hs : C.size ≤ k) (oneNot : uCount C.gates ≤ 1)
+    (hrep : PEqualNP.Represents.Represents (fun (u : Fin 6) (v : Fin 6) => (1567445865 : ℕ).testBit (6 * u.val + v.val)) C) : False := by
+  have hinv : ∀ i, inAvailM CELL_FULL (avM CELL_FULL) (beh X_FULL i) := by
+    intro i; by_cases h : i < 12
+    · have hm := List.all_eq_true.mp hINP_cov i (List.mem_range.mpr h)
+      simp only [Bool.or_eq_true, Nat.beq_eq, List.contains_iff_mem] at hm
+      rcases hm with (h0 | h1) | hmem
+      · exact Or.inl h0
+      · exact Or.inr (Or.inl h1)
+      · by_cases hx0 : beh X_FULL i = 0
+        · exact Or.inl hx0
+        · by_cases hx1 : beh X_FULL i = CELL_FULL
+          · exact Or.inr (Or.inl hx1)
+          · obtain ⟨u, hu, heq⟩ := List.mem_map.mp hmem
+            exact Or.inr (Or.inr (Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr (List.mem_map.mpr ⟨u, hu, heq⟩), hx0, hx1⟩))
+    · exact Or.inl (beh_beyond hX_wlen (Nat.le_of_not_lt h))
+  have hfin : beh (stepAll C.gates X_FULL) C.output = TARGET_FULL := by
+    rw [← hGOAL_eq, beh, stepAll_eq, List.map_map]
+    congr 1; unfold X_FULL; rw [List.map_map]
+    apply List.map_congr_left; intro p _; exact hrep p.1 p.2
+  have hb := build_mono_u (build_mono (to_buildM C.gates hF hTARGET_proper.1 hTARGET_proper.2.1 12 X_FULL (avM CELL_FULL) hX_wlen hX_len hinv C.output hfin) hs) oneNot
+  rw [← hTARGET_proper.2.2] at hb
+  exact blocked hb
+
+theorem lower_of_refute {k : ℕ} (blocked : localRefute INP_ALL CELL_FULL k 1) (C : Circuit)
+    (hf : FanInTwo C) (hnot : PEqualNP.NotBracket.notCount C ≤ 1)
+    (hr : PEqualNP.Represents.Represents (fun (i j : Fin 6) => Nat.testBit 1567445865 (6 * i.val + j.val)) C) :
+    k + 1 ≤ C.size := by
+  have oneNot : uCount C.gates ≤ 1 := by
+    refine le_trans (le_of_eq ?_) hnot
+    unfold uCount PEqualNP.NotBracket.notCount
+    congr 1
+    apply List.filter_congr
+    intro g _
+    cases g.op <;> simp [isNotOp]
+  by_contra small
+  exact refute_budget blocked C (fun g hg => ⟨(hf g hg).1, (hf g hg).2⟩) (by omega) oneNot hr
+
+def fullComparisons : ℕ := 2 ^ (mkPairs CELL_FULL TARGET_FULL (List.range NM)).length - 1
+
+def fullWords : List W := inputWords INP_ALL CELL_FULL TARGET_FULL []
+
+def fullRoots (k : ℕ) : List St := initialStates fullWords fullComparisons 0 0 k
+
+theorem exclude_full_roots {k : ℕ} (settings : checkInputs INP_ALL CELL_FULL TARGET_FULL
+    (CELL_FULL ^^^ TARGET_FULL) fullComparisons 0 0 k [] fullWords = true)
+    (excluded : ∀ state ∈ fullRoots k, ¬ feasibleBranch INP_ALL CELL_FULL TARGET_FULL [] 1 k 1 state) :
+    localRefute INP_ALL CELL_FULL k 1 := by
+  apply checkPreparedRoots settings ball_nil
+  intro l hl
+  exact excluded _ (List.mem_map.mpr ⟨l, hl, rfl⟩)
+
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+def baseWords : List W := [
+  packedInput 0x3f 0x3fffffffffffff 0x1c00070001c00070001c00070001c00070001c00070001c00070001c00070001c00070001c0007 0 0,
+  packedInput 0xfc0 0xfffffffffffffc0000000000000 0xe00038000e00038000e00038000e00038000e00038000e00038000e00038000e00038000e00038 0 0,
+  packedInput 0x3f000 0x3fffffffffffff000000000000000000000000000 0x70001c00070001c00070001c00070001c00070001c00070001c00070001c00070001c00070001c0 0 0,
+  packedInput 0xfc0000 0x3fffffffffffffffffc0000000000000000000000000000000000000000 0x18000600018000600018000600018000600018000600018000600018000600018000600018000600 0 0,
+  packedInput 0x3f000000 0x3fffffffffffffffffc0000000000000000000000000000000000000000000000000000000000 0x60001800060001800060001800060001800060001800060001800060001800060001800060001800 0 0,
+  packedInput 0xfc0000000 0xffffc0000000000000000000000000000000000000000000000000000000000000000000000000000 0xf8003e000f8003e000f8003e000f8003e000f8003e000f8003e000f8003e000f8003e000f8003e000 0 0,
+  packedInput 0x41041041 0xffffc0000000000000ffffc0000000000000ffffc000000003ffff000000000ffffc000000003ffff 0x0 0 0,
+  packedInput 0x82082082 0x3ffff000000000000000000000000000000000000000000000 0xa12428490a12428490a12428490a12428490a12428490a12428490a12428490a12428490a1242849 0 0,
+  packedInput 0x104104104 0x3ffff000000000000000000000000000ffffc000000003ffff000000000000000000 0x108084202108084202108084202108084202108084202108084202108084202108084202108084202 0 0,
+  packedInput 0x208208208 0xffffc0000000000000ffffc0000000000000000000000ffffc0000000000000ffffc0000 0x202008080202008080202008080202008080202008080202008080202008080202008080202008080 0 0,
+  packedInput 0x410410410 0x3ffff00000000000003ffff00000000000003ffff000000000000000000000000000000000000 0x400510014400510014400510014400510014400510014400510014400510014400510014400510014 0 0,
+  packedInput 0x820820820 0x3ffff000000000 0x854821520854821520854821520854821520854821520854821520854821520854821520854821520 0 0]
+abbrev compareBits : ℕ := 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+lemma baseWords_correct : fullWords = baseWords := by decide +kernel
+lemma compareBits_correct : fullComparisons = compareBits := by decide +kernel
+
+def initialWireSet (mask : ℕ) : St := ⟨0, 0, selectWires baseWords mask⟩
+
+def RootImpossible (k mask : ℕ) : Prop :=
+  ¬ feasibleBranch INP_ALL CELL_FULL TARGET_FULL [] 1 k 1 (initialWireSet mask)
+
+theorem root_from_cut {k mask area budget : ℕ} {raw : List ℕ}
+    (cover : coversSupport raw CELL_FULL TARGET_FULL k area budget (initialWireSet mask).ws = true)
+    (lower : localRefute raw area budget 1) : RootImpossible k mask :=
+  dismissRestriction cover lower
+
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+theorem splitSearch {m value opposite pairs guard depth : ℕ} {roots : List St}
+    (binary unary : List ℕ)
+    (miss : roots.all (fun s => !isGoalW value s.ws) = true)
+    (b : PieceProofs (roots.flatMap (kidsLB m pairs guard (depth + 2)))
+      (fun s => !noptF m value opposite pairs guard (depth + 2) 1 s.ls s.pz s.ws) binary 0)
+    (u : PieceProofs (roots.flatMap (kidsLU m pairs guard (depth + 2)))
+      (fun s => !noptF m value opposite pairs guard (depth + 2) 0 s.ls s.pz s.ws) unary 0) :
+    roots.all (fun s => !noptF m value opposite pairs guard (depth + 3) 1 s.ls s.pz s.ws) = true :=
+  expand_refute m value opposite pairs guard depth 1 roots miss
+    (all_of_pieces _ _ binary b) (all_of_pieces _ _ unary u)
+
+theorem splitPositive {m value opposite pairs guard depth : ℕ} {roots : List St}
+    (lengths : List ℕ) (miss : roots.all (fun s => !isGoalW value s.ws) = true)
+    (b : PieceProofs (roots.flatMap (kidsL0 m pairs guard (depth + 2)))
+      (fun s => !noptF m value opposite pairs guard (depth + 2) 0 s.ls s.pz s.ws) lengths 0) :
+    roots.all (fun s => !noptF m value opposite pairs guard (depth + 3) 0 s.ls s.pz s.ws) = true :=
+  expand_refute m value opposite pairs guard depth 0 roots miss (all_of_pieces _ _ lengths b) rfl
+
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+def raw647495718_7_393 : List ℕ := [38, 9961472, 34078722, 68157444]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut647495718_7_393 : localRefute raw647495718_7_393 647495718 7 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot2031 : RootImpossible 13 2031 := root_from_cut (by decide +kernel) cut647495718_7_393
+def raw9963942_7_387 : List ℕ := [38, 2432, 524418, 1048836]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut9963942_7_387 : localRefute raw9963942_7_387 9963942 7 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot2039 : RootImpossible 13 2039 := root_from_cut (by decide +kernel) cut9963942_7_387
+def raw10117158_7_393 : List ℕ := [38, 9961472, 532482, 1064964]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut10117158_7_393 : localRefute raw10117158_7_393 10117158 7 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot2043 : RootImpossible 13 2043 := root_from_cut (by decide +kernel) cut10117158_7_393
+def raw9963942_7_393 : List ℕ := [38, 9961472, 524418, 1048836]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut9963942_7_393 : localRefute raw9963942_7_393 9963942 7 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot2045 : RootImpossible 13 2045 := root_from_cut (by decide +kernel) cut9963942_7_393
+def raw216372_7_1286 : List ℕ := [3328, 212992, 16644, 66576]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut216372_7_1286 : localRefute raw216372_7_1286 216372 7 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot2046 : RootImpossible 13 2046 := root_from_cut (by decide +kernel) cut216372_7_1286
+def raw7456512_7_774 : List ℕ := [1792, 114688, 1065216, 2130432]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut7456512_7_774 : localRefute raw7456512_7_774 7456512 7 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3063 : RootImpossible 13 3063 := root_from_cut (by decide +kernel) cut7456512_7_774
+def raw7456512_7_778 : List ℕ := [1792, 7340032, 1065216, 2130432]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut7456512_7_778 : localRefute raw7456512_7_778 7456512 7 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3067 : RootImpossible 13 3067 := root_from_cut (by decide +kernel) cut7456512_7_778
+def raw13634868_7_2313 : List ℕ := [52, 13631488, 1048836, 8390688]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut13634868_7_2313 : localRefute raw13634868_7_2313 13634868 7 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3069 : RootImpossible 13 3069 := root_from_cut (by decide +kernel) cut13634868_7_2313
+def raw13634868_7_2314 : List ℕ := [3328, 13631488, 1048836, 8390688]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut13634868_7_2314 : localRefute raw13634868_7_2314 13634868 7 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3070 : RootImpossible 13 3070 := root_from_cut (by decide +kernel) cut13634868_7_2314
+def raw783810606_8_2441 : List ℕ := [46, 12058624, 34078722, 68157444, 545259552]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut783810606_8_2441 : localRefute raw783810606_8_2441 783810606 8 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3567 : RootImpossible 13 3567 := root_from_cut (by decide +kernel) cut783810606_8_2441
+def raw7456512_7_1286 : List ℕ := [1792, 114688, 1065216, 4260864]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut7456512_7_1286 : localRefute raw7456512_7_1286 7456512 7 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3575 : RootImpossible 13 3575 := root_from_cut (by decide +kernel) cut7456512_7_1286
+def raw116508_7_1283 : List ℕ := [28, 1792, 16644, 66576]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut116508_7_1283 : localRefute raw116508_7_1283 116508 7 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3579 : RootImpossible 13 3579 := root_from_cut (by decide +kernel) cut116508_7_1283
+def raw7456512_7_1292 : List ℕ := [114688, 7340032, 1065216, 4260864]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut7456512_7_1292 : localRefute raw7456512_7_1292 7456512 7 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3581 : RootImpossible 13 3581 := root_from_cut (by decide +kernel) cut7456512_7_1292
+def raw12061614_8_2442 : List ℕ := [2944, 12058624, 524418, 1048836, 8390688]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut12061614_8_2442 : localRefute raw12061614_8_2442 12061614 8 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3582 : RootImpossible 13 3582 := root_from_cut (by decide +kernel) cut12061614_8_2442
+def raw3728256_7_646 : List ℕ := [896, 57344, 532608, 2130432]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut3728256_7_646 : localRefute raw3728256_7_646 3728256 7 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3831 : RootImpossible 13 3831 := root_from_cut (by decide +kernel) cut3728256_7_646
+def raw7456512_7_1546 : List ℕ := [1792, 7340032, 2130432, 4260864]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut7456512_7_1546 : localRefute raw7456512_7_1546 7456512 7 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3835 : RootImpossible 13 3835 := root_from_cut (by decide +kernel) cut7456512_7_1546
+def raw7456512_7_1548 : List ℕ := [114688, 7340032, 2130432, 4260864]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut7456512_7_1548 : localRefute raw7456512_7_1548 7456512 7 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3837 : RootImpossible 13 3837 := root_from_cut (by decide +kernel) cut7456512_7_1548
+def raw183084_7_2566 : List ℕ := [2816, 180224, 33288, 133152]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut183084_7_2566 : localRefute raw183084_7_2566 183084 7 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3838 : RootImpossible 13 3838 := root_from_cut (by decide +kernel) cut183084_7_2566
+def raw647495718_7_2313 : List ℕ := [38, 9961472, 68157444, 545259552]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut647495718_7_2313 : localRefute raw647495718_7_2313 647495718 7 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3951 : RootImpossible 13 3951 := root_from_cut (by decide +kernel) cut647495718_7_2313
+def raw10117158_7_2313 : List ℕ := [38, 9961472, 1064964, 8519712]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut10117158_7_2313 : localRefute raw10117158_7_2313 10117158 7 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3963 : RootImpossible 13 3963 := root_from_cut (by decide +kernel) cut10117158_7_2313
+def raw9963942_7_2313 : List ℕ := [38, 9961472, 1048836, 8390688]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut9963942_7_2313 : localRefute raw9963942_7_2313 9963942 7 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3965 : RootImpossible 13 3965 := root_from_cut (by decide +kernel) cut9963942_7_2313
+def raw9963942_7_2314 : List ℕ := [2432, 9961472, 1048836, 8390688]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut9963942_7_2314 : localRefute raw9963942_7_2314 9963942 7 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3966 : RootImpossible 13 3966 := root_from_cut (by decide +kernel) cut9963942_7_2314
+def raw664535079_8_2441 : List ℕ := [39, 10223616, 34078722, 68157444, 545259552]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut664535079_8_2441 : localRefute raw664535079_8_2441 664535079 8 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot4015 : RootImpossible 13 4015 := root_from_cut (by decide +kernel) cut664535079_8_2441
+def raw10226151_8_2435 : List ℕ := [39, 2496, 524418, 1048836, 8390688]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut10226151_8_2435 : localRefute raw10226151_8_2435 10226151 8 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot4023 : RootImpossible 13 4023 := root_from_cut (by decide +kernel) cut10226151_8_2435
+def raw10383399_8_2441 : List ℕ := [39, 10223616, 532482, 1064964, 8519712]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut10383399_8_2441 : localRefute raw10383399_8_2441 10383399 8 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot4027 : RootImpossible 13 4027 := root_from_cut (by decide +kernel) cut10383399_8_2441
+def raw10226151_8_2441 : List ℕ := [39, 10223616, 524418, 1048836, 8390688]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut10226151_8_2441 : localRefute raw10226151_8_2441 10226151 8 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot4029 : RootImpossible 13 4029 := root_from_cut (by decide +kernel) cut10226151_8_2441
+def raw10226151_8_2442 : List ℕ := [2496, 10223616, 524418, 1048836, 8390688]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma cut10226151_8_2442 : localRefute raw10226151_8_2442 10226151 8 1 := verifiedCut (by decide +kernel)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot4030 : RootImpossible 13 4030 := root_from_cut (by decide +kernel) cut10226151_8_2442
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+
+def lowerBounds (raw : List ℕ) (nu : ℕ) : List (ℕ × ℕ) → Prop
+  | [] => True
+  | p :: ps => localRefute raw p.1 (p.2 - 1) nu ∧ lowerBounds raw nu ps
+
+theorem lowerBounds_valid {raw : List ℕ} {nu : ℕ} {cuts : List (ℕ × ℕ)} (checked : lowerBounds raw nu cuts) :
+    ∀ c ∈ cuts, localRefute raw c.1 (c.2 - 1) nu := by
+  induction cuts with
+  | nil => exact ball_nil
+  | cons p ps ih => exact ball_cons (a := p) (P := fun c : ℕ × ℕ => localRefute raw c.1 (c.2 - 1) nu) checked.1 (ih checked.2)
+
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+
+theorem checkedFront {raw : List ℕ} {nu : ℕ} (n : ℕ) {cuts : List (ℕ × ℕ)}
+    (checked : (cuts.take n).all (fun c => acceptedCut raw c.1 (c.2 - 1) nu) = true)
+    (rest : lowerBounds raw nu (cuts.drop n)) : lowerBounds raw nu cuts := by
+  induction n generalizing cuts with
+  | zero => simpa only [List.drop_zero] using rest
+  | succ n ih =>
+    cases cuts with
+    | nil => trivial
+    | cons c cs =>
+      simp only [List.take_succ_cons, List.all_cons, Bool.and_eq_true] at checked
+      exact ⟨verifiedCut checked.1, ih checked.2 rest⟩
+
+lemma finishedPieces {α : Type} {states : List α} {test : α → Bool} {start : ℕ} (tail : (states.drop start).all test = true) : PieceProofs states test [] start := tail
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area2015
+def available : List ℕ := [62, 16252928, 1040187392, 2181562370, 4363124740, 8726249480, 17452498960]
+def cuts : List (ℕ × ℕ) := [(58902183990, 9), (63265308730, 9), (65446871100, 9), (50175934510, 9), (54539059250, 7), (56720621620, 7), (41449685030, 7), (45812809770, 7), (47994372140, 7), (851968050, 7), (886046772, 7), (920125494, 8), (1022361660, 8), (988282938, 8), (1056440382, 9), (66588246078, 7), (67612180542, 7), (49404182574, 6), (50163875886, 6), (57996214326, 6), (58888028214, 6), (61083746360, 6)]
+def words : List W := [
+  packedInput 0x3e 0xffffff 0x7007007007007007007007 0x0 0x0,
+  packedInput 0xf80000 0xfffffffff000000 0x18018018018018018018018 0x1001001000000000000000000000000 0x0,
+  packedInput 0x3e000000 0xfffffffff000000000000000 0x60060060060060060060060 0x40040040000000000000000000000 0x0,
+  packedInput 0x82080002 0xfff000000 0xa10a10a10a10a10a10a10a1 0x40000000000001001001000040001000 0x0,
+  packedInput 0x104100004 0xfff000000000000000 0x10a10a10a10a10a10a10a10a 0x40000000000040000040040001000040 0x0,
+  packedInput 0x208200008 0xfff000000fff000000fff 0x200200200200200200200200 0x1040000000000041040001041000001 0x0,
+  packedInput 0x410400010 0xfff000000fff000000000000 0x404404404404404404404404 0x1040000000000001041000040000 0x0]
+def roots : List St := rootsFromMasks words 0x9249249238e18a28a38e38e38e3861861 [127]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 67628433470 476577832 67151855638 0xffffffffffffffffffffffff 0x820820820820820820820820820820820 k nu s.ls s.pz s.ws
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerated : initialStates words 0xffffffffffffffffffffffff 0x820820820820820820820820820820820 0x9249249238e18a28a38e38e38e3861861 10 = roots := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds20 : lowerBounds available 1 (cuts.drop 20) := checkedFront 2 (by decide +kernel) True.intro
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds15 : lowerBounds available 1 (cuts.drop 15) := checkedFront 5 (by decide +kernel) bounds20
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := checkedFront 5 (by decide +kernel) bounds15
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := checkedFront 5 (by decide +kernel) bounds10
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := checkedFront 5 (by decide +kernel) bounds5
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : ((roots.drop 0).take 1).all (reject 10 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 10 1) = true := all_of_pieces _ _ [1] ⟨partR0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma restricted : localRefute available 67628433470 10 1 := by
+  apply checkLocalSearch (target := 476577832) (ngoal := 67151855638) (m60 := 0xffffffffffffffffffffffff) (guard := 0x820820820820820820820820820820820)
+    (binit := 0x9249249238e18a28a38e38e38e3861861) (lanes := cuts) (inpw := words)
+  · decide +kernel
+  · exact lowerBounds_valid lower
+  · change (initialStates words 0xffffffffffffffffffffffff 0x820820820820820820820820820820820 0x9249249238e18a28a38e38e38e3861861 10).all (reject 10 1) = true
+    rw [enumerated]
+    exact rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area2015
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot2015 : RootImpossible 13 2015 := root_from_cut (by decide +kernel) Area2015.restricted
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area2047
+def available : List ℕ := [54, 221184, 14155776, 532482, 1064964, 4259856]
+def cuts : List (ℕ × ℕ) := [(13312050, 7), (13844532, 7), (147492, 4), (196656, 4), (8912930, 4), (12582960, 4), (155686, 5), (204850, 5), (9961510, 5), (13631540, 5), (213044, 5), (13107250, 5), (10117158, 6), (221238, 6), (14155830, 6), (9052194, 4), (9584676, 4), (54, 3), (38, 2), (50, 2), (52, 2), (34, 1)]
+def words : List W := [
+  packedInput 0x36 0x7f 0x70e1c387 0x0 0x41041040000000000000000000000000,
+  packedInput 0x36000 0x1fff80 0x183060c18 0x41041040001000040041000041000000 0x0,
+  packedInput 0xd80000 0x7ffe00000 0x60c183060 0x41041040000040001000041000041000 0x0,
+  packedInput 0x82002 0xfe00000 0x91224489 0x1000001000000001040000040041040 0x0,
+  packedInput 0x104004 0x3f80 0x224489122 0x40040000040000040000040041040001 0x0,
+  packedInput 0x410010 0x7f01fc000 0x40810204 0x40001001040001000001001001001000 0x0]
+def roots : List St := rootsFromMasks words 0x9e69a69649228a28e38e38e3924924861 [59, 61, 62, 63]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 14377014 4800544 9576470 0x7ffffffff 0x820820820820820820820820820820820 k nu s.ls s.pz s.ws
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerated : initialStates words 0x7ffffffff 0x820820820820820820820820820820820 0x9e69a69649228a28e38e38e3924924861 8 = roots := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds20 : lowerBounds available 1 (cuts.drop 20) := checkedFront 2 (by decide +kernel) True.intro
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds15 : lowerBounds available 1 (cuts.drop 15) := checkedFront 5 (by decide +kernel) bounds20
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := checkedFront 5 (by decide +kernel) bounds15
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := checkedFront 5 (by decide +kernel) bounds10
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := checkedFront 5 (by decide +kernel) bounds5
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : ((roots.drop 0).take 4).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 8 1) = true := all_of_pieces _ _ [4] ⟨partR0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma restricted : localRefute available 14377014 8 1 := by
+  apply checkLocalSearch (target := 4800544) (ngoal := 9576470) (m60 := 0x7ffffffff) (guard := 0x820820820820820820820820820820820)
+    (binit := 0x9e69a69649228a28e38e38e3924924861) (lanes := cuts) (inpw := words)
+  · decide +kernel
+  · exact lowerBounds_valid lower
+  · change (initialStates words 0x7ffffffff 0x820820820820820820820820820820820 0x9e69a69649228a28e38e38e3924924861 8).all (reject 8 1) = true
+    rw [enumerated]
+    exact rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area2047
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot2047 : RootImpossible 13 2047 := root_from_cut (by decide +kernel) Area2047.restricted
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3039
+def available : List ℕ := [1792, 114688, 7340032, 4296032512, 8592065024]
+def cuts : List (ℕ × ℕ) := [(30072225792, 6), (30064887552, 5), (30072112896, 5), (21480162560, 5), (25776195072, 5), (21480080640, 4), (25769903616, 4), (99840, 4), (5244160, 4), (116480, 5), (7341824, 5), (7456512, 6), (5326080, 5), (6391296, 5)]
+def words : List W := [
+  packedInput 0x700 0xfff 0x41041041 0x1 0x0,
+  packedInput 0x1c000 0xfff000 0x82082082 0x1001000040001000 0x0,
+  packedInput 0x700000 0xfff000000 0x104104104 0x40041000000040 0x0,
+  packedInput 0x100104100 0x3f03f 0x30c30c30c 0x40000000041001000000 0x0,
+  packedInput 0x200208200 0x3f000fc0 0x492492492 0x1000001000040040000 0x0]
+def roots : List St := rootsFromMasks words 0x8e38a38e49249238e38e2 [31]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 30072227584 6374144 30065853440 0xfffffffff 0x820820820820820820820 k nu s.ls s.pz s.ws
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerated : initialStates words 0xfffffffff 0x820820820820820820820 0x8e38a38e49249238e38e2 8 = roots := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := checkedFront 4 (by decide +kernel) True.intro
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := checkedFront 5 (by decide +kernel) bounds10
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := checkedFront 5 (by decide +kernel) bounds5
+abbrev statesR0 := ((roots.drop 0).take 1)
+abbrev statesR0B := statesR0.flatMap (kidsLB 30072227584 0xfffffffff 0x820820820820820820820 7)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B0 : ((statesR0B.drop 0).take 26).all (reject 7 1) = true := by decide +kernel
+abbrev statesR0U := statesR0.flatMap (kidsLU 30072227584 0xfffffffff 0x820820820820820820820 7)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0U0 : ((statesR0U.drop 0).take 9).all (reject 7 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : statesR0.all (reject 8 1) = true := by
+  apply splitSearch (depth := 5) [26] [9]
+  · decide +kernel
+  · exact ⟨partR0B0, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 8 1) = true := all_of_pieces _ _ [1] ⟨partR0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma restricted : localRefute available 30072227584 8 1 := by
+  apply checkLocalSearch (target := 6374144) (ngoal := 30065853440) (m60 := 0xfffffffff) (guard := 0x820820820820820820820)
+    (binit := 0x8e38a38e49249238e38e2) (lanes := cuts) (inpw := words)
+  · decide +kernel
+  · exact lowerBounds_valid lower
+  · change (initialStates words 0xfffffffff 0x820820820820820820820 0x8e38a38e49249238e38e2 8).all (reject 8 1) = true
+    rw [enumerated]
+    exact rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3039
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3039 : RootImpossible 13 3039 := root_from_cut (by decide +kernel) Area3039.restricted
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3055
+def available : List ℕ := [56, 3584, 229376, 134251016, 537004064]
+def cuts : List (ℕ × ℕ) := [(939753528, 7), (939524152, 5), (805306416, 4), (939527736, 6), (805309488, 5), (402751512, 5), (402753024, 5), (402753048, 6), (939757056, 6), (233016, 7), (805503024, 4), (805506096, 5), (98328, 4), (99840, 4), (196656, 4), (232960, 5), (229432, 5)]
+def words : List W := [
+  packedInput 0x38 0xfff 0x41041041 0x40040000001001000000000 0x0,
+  packedInput 0xe00 0x3f000 0x186186186 0x1001001001000000040001041 0x0,
+  packedInput 0x38000 0xfc0000 0x618618618 0x1041040 0x0,
+  packedInput 0x8008208 0x3f03f03f 0x208208208 0x1000041000000001001000 0x0,
+  packedInput 0x20020820 0xfc0 0xd34d34d34 0x41000000041040000000 0x0]
+def roots : List St := rootsFromMasks words 0x238e49248e48628a38e38a48e1 [31]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 939757112 402719272 537037840 0xfffffffff 0x20820820820820820820820820 k nu s.ls s.pz s.ws
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerated : initialStates words 0xfffffffff 0x20820820820820820820820820 0x238e49248e48628a38e38a48e1 8 = roots := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds15 : lowerBounds available 1 (cuts.drop 15) := checkedFront 2 (by decide +kernel) True.intro
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := checkedFront 5 (by decide +kernel) bounds15
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := checkedFront 5 (by decide +kernel) bounds10
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := checkedFront 5 (by decide +kernel) bounds5
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : ((roots.drop 0).take 1).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 8 1) = true := all_of_pieces _ _ [1] ⟨partR0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma restricted : localRefute available 939757112 8 1 := by
+  apply checkLocalSearch (target := 402719272) (ngoal := 537037840) (m60 := 0xfffffffff) (guard := 0x20820820820820820820820820)
+    (binit := 0x238e49248e48628a38e38a48e1) (lanes := cuts) (inpw := words)
+  · decide +kernel
+  · exact lowerBounds_valid lower
+  · change (initialStates words 0xfffffffff 0x20820820820820820820820820 0x238e49248e48628a38e38a48e1 8).all (reject 8 1) = true
+    rw [enumerated]
+    exact rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3055
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3055 : RootImpossible 13 3055 := root_from_cut (by decide +kernel) Area3055.restricted
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3551
+def available : List ℕ := [1792, 114688, 7340032, 4296032512, 17184130048]
+def cuts : List (ℕ × ℕ) := [(30072112896, 6), (30064887552, 5), (30072225792, 5), (12888097536, 5), (25776195072, 5), (12888096768, 4), (25769903616, 4), (99840, 4), (3194880, 4), (116480, 5), (7454720, 5), (7456512, 6), (3195648, 5), (6391296, 5)]
+def words : List W := [
+  packedInput 0x700 0xfff 0x41041041 0x1001000040001000 0x0,
+  packedInput 0x1c000 0xfff000 0x82082082 0x1 0x0,
+  packedInput 0x700000 0xfff000000 0x104104104 0x40041000000040 0x0,
+  packedInput 0x100104100 0x3f03f 0x30c30c30c 0x40000000041001000000 0x0,
+  packedInput 0x400410400 0xfc0fc0000 0x861861861 0x1000001000040040000 0x0]
+def roots : List St := rootsFromMasks words 0x8e38a38e49249238e38e2 [31]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 30072227584 6374144 30065853440 0xfffffffff 0x820820820820820820820 k nu s.ls s.pz s.ws
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerated : initialStates words 0xfffffffff 0x820820820820820820820 0x8e38a38e49249238e38e2 8 = roots := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := checkedFront 4 (by decide +kernel) True.intro
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := checkedFront 5 (by decide +kernel) bounds10
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := checkedFront 5 (by decide +kernel) bounds5
+abbrev statesR0 := ((roots.drop 0).take 1)
+abbrev statesR0B := statesR0.flatMap (kidsLB 30072227584 0xfffffffff 0x820820820820820820820 7)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B0 : ((statesR0B.drop 0).take 26).all (reject 7 1) = true := by decide +kernel
+abbrev statesR0U := statesR0.flatMap (kidsLU 30072227584 0xfffffffff 0x820820820820820820820 7)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0U0 : ((statesR0U.drop 0).take 9).all (reject 7 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : statesR0.all (reject 8 1) = true := by
+  apply splitSearch (depth := 5) [26] [9]
+  · decide +kernel
+  · exact ⟨partR0B0, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 8 1) = true := all_of_pieces _ _ [1] ⟨partR0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma restricted : localRefute available 30072227584 8 1 := by
+  apply checkLocalSearch (target := 6374144) (ngoal := 30065853440) (m60 := 0xfffffffff) (guard := 0x820820820820820820820)
+    (binit := 0x8e38a38e49249238e38e2) (lanes := cuts) (inpw := words)
+  · decide +kernel
+  · exact lowerBounds_valid lower
+  · change (initialStates words 0xfffffffff 0x820820820820820820820 0x8e38a38e49249238e38e2 8).all (reject 8 1) = true
+    rw [enumerated]
+    exact rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3551
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3551 : RootImpossible 13 3551 := root_from_cut (by decide +kernel) Area3551.restricted
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3583
+def available : List ℕ := [28, 1792, 114688, 7340032, 1065220, 4260880]
+def cuts : List (ℕ × ℕ) := [(116508, 7), (7454748, 7), (49164, 4), (98328, 4), (99840, 4), (3194880, 4), (116480, 5), (7454720, 5), (114716, 5), (7456512, 6), (49932, 5), (3195648, 5), (6389784, 5), (6391296, 5), (7341852, 6), (7341824, 4), (28, 2), (12, 1), (24, 1), (1536, 1), (3145728, 1), (3195660, 5)]
+def words : List W := [
+  packedInput 0x1c 0x1f 0xc6318c63 0x1040000040040040040041041000000 0x1041000000000000000000000000,
+  packedInput 0x700 0x7fe0 0x108421084 0x1001041000001000001040040041040 0x40000000000000000000000000000,
+  packedInput 0x1c000 0x1ff8000 0x210842108 0x1041041041000000000000000000000 0x0,
+  packedInput 0x700000 0x7fe000000 0x421084210 0x41041000000001001001001041001 0x1000000000000000000000000000000,
+  packedInput 0x104104 0xf83e0 0x46318c631 0x41000000041000000000001040000 0x0,
+  packedInput 0x410410 0x7c1f00000 0x18c6318c6 0x41000040000000041000000040001000 0x0]
+def roots : List St := rootsFromMasks words 0x8e79e79e69228e38e38a38e3924924861 [55, 59, 61, 62, 63]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 7456540 6374152 1082388 0x7ffffffff 0x820820820820820820820820820820820 k nu s.ls s.pz s.ws
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerated : initialStates words 0x7ffffffff 0x820820820820820820820820820820820 0x8e79e79e69228e38e38a38e3924924861 8 = roots := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds20 : lowerBounds available 1 (cuts.drop 20) := checkedFront 2 (by decide +kernel) True.intro
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds15 : lowerBounds available 1 (cuts.drop 15) := checkedFront 5 (by decide +kernel) bounds20
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := checkedFront 5 (by decide +kernel) bounds15
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := checkedFront 5 (by decide +kernel) bounds10
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := checkedFront 5 (by decide +kernel) bounds5
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : ((roots.drop 0).take 5).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 8 1) = true := all_of_pieces _ _ [5] ⟨partR0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma restricted : localRefute available 7456540 8 1 := by
+  apply checkLocalSearch (target := 6374152) (ngoal := 1082388) (m60 := 0x7ffffffff) (guard := 0x820820820820820820820820820820820)
+    (binit := 0x8e79e79e69228e38e38a38e3924924861) (lanes := cuts) (inpw := words)
+  · decide +kernel
+  · exact lowerBounds_valid lower
+  · change (initialStates words 0x7ffffffff 0x820820820820820820820820820820820 0x8e79e79e69228e38e38a38e3924924861 8).all (reject 8 1) = true
+    rw [enumerated]
+    exact rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3583
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3583 : RootImpossible 13 3583 := root_from_cut (by decide +kernel) Area3583.restricted
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3807
+def available : List ℕ := [1920, 122880, 7864320, 2148016256, 8592065024, 17184130048]
+def cuts : List (ℕ × ℕ) := [(30072227584, 8), (15036113792, 8), (23628178816, 8), (30064887552, 6), (32212379520, 7), (3728256, 7), (5858688, 7), (7989120, 8), (32220120960, 6), (32220241920, 6), (15036056448, 5), (15036112896, 5), (23628088704, 5), (23628177408, 5), (30072112896, 5), (30072225792, 5), (6444048768, 5), (12888097536, 5), (21480162560, 5), (6444024192, 4), (6444048384, 4), (12888096768, 4)]
+def words : List W := [
+  packedInput 0x780 0x3ffff 0xc06030180c0603 0x41000000040040040040000000000000 0x0,
+  packedInput 0x1e000 0xffffc0000 0x30180c06030180c 0x40000001001001001000000000000 0x0,
+  packedInput 0x780000 0x7ffffff000000000 0x402010080402010 0x1040000 0x0,
+  packedInput 0x80082080 0x1ff000000000 0x944a25128944a25 0x40001040041000000000000000040001 0x0,
+  packedInput 0x200208200 0x3fe0000003fe00 0x2211088442211088 0x1041001000041000000001000001000 0x0,
+  packedInput 0x400410400 0x7fc0000ff8000000 0x40a05028140a0502 0x41040041000000041000000040000040 0x0]
+def roots : List St := rootsFromMasks words 0x9659649249249249248e38628a28e1861 [63]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 32220243840 6898432 32213345408 0x7fffffffffffffff 0x820820820820820820820820820820820 k nu s.ls s.pz s.ws
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerated : initialStates words 0x7fffffffffffffff 0x820820820820820820820820820820820 0x9659649249249249248e38628a28e1861 9 = roots := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds20 : lowerBounds available 1 (cuts.drop 20) := checkedFront 2 (by decide +kernel) True.intro
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds15 : lowerBounds available 1 (cuts.drop 15) := checkedFront 5 (by decide +kernel) bounds20
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := checkedFront 5 (by decide +kernel) bounds15
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := checkedFront 5 (by decide +kernel) bounds10
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := checkedFront 5 (by decide +kernel) bounds5
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : ((roots.drop 0).take 1).all (reject 9 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 9 1) = true := all_of_pieces _ _ [1] ⟨partR0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma restricted : localRefute available 32220243840 9 1 := by
+  apply checkLocalSearch (target := 6898432) (ngoal := 32213345408) (m60 := 0x7fffffffffffffff) (guard := 0x820820820820820820820820820820820)
+    (binit := 0x9659649249249249248e38628a28e1861) (lanes := cuts) (inpw := words)
+  · decide +kernel
+  · exact lowerBounds_valid lower
+  · change (initialStates words 0x7fffffffffffffff 0x820820820820820820820820820820820 0x9659649249249249248e38628a28e1861 9).all (reject 9 1) = true
+    rw [enumerated]
+    exact rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3807
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3807 : RootImpossible 13 3807 := root_from_cut (by decide +kernel) Area3807.restricted
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3823
+def available : List ℕ := [14, 57344, 3670016, 34086914, 136347656]
+def cuts : List (ℕ × ℕ) := [(238608384, 7), (238551040, 5), (102236160, 4), (238551054, 6), (102236166, 5), (201375756, 5), (204521472, 5), (204521484, 6), (234938382, 6), (3727374, 7), (102260736, 4), (102260742, 5), (49164, 4), (1597440, 4), (3194880, 4), (57358, 5), (3727360, 5)]
+def words : List W := [
+  packedInput 0xe 0x3f 0xc30c30c3 0x1001040001000001000001041 0x0,
+  packedInput 0xe000 0xfc0 0x30c30c30c 0x1041040 0x0,
+  packedInput 0x380000 0xfff000 0x410410410 0x40001000001000040000000 0x0,
+  packedInput 0x2082002 0x3f000 0x965965965 0x1001000000041040000000 0x0,
+  packedInput 0x8208008 0xfc0fc003f 0x208208208 0x40041000000001001000 0x0]
+def roots : List St := rootsFromMasks words 0x238e49248e48628a38e38a48e1 [31]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 238608398 203964424 34643974 0xfffffffff 0x20820820820820820820820820 k nu s.ls s.pz s.ws
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerated : initialStates words 0xfffffffff 0x20820820820820820820820820 0x238e49248e48628a38e38a48e1 8 = roots := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds15 : lowerBounds available 1 (cuts.drop 15) := checkedFront 2 (by decide +kernel) True.intro
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := checkedFront 5 (by decide +kernel) bounds15
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := checkedFront 5 (by decide +kernel) bounds10
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := checkedFront 5 (by decide +kernel) bounds5
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : ((roots.drop 0).take 1).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 8 1) = true := all_of_pieces _ _ [1] ⟨partR0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma restricted : localRefute available 238608398 8 1 := by
+  apply checkLocalSearch (target := 203964424) (ngoal := 34643974) (m60 := 0xfffffffff) (guard := 0x20820820820820820820820820)
+    (binit := 0x238e49248e48628a38e38a48e1) (lanes := cuts) (inpw := words)
+  · decide +kernel
+  · exact lowerBounds_valid lower
+  · change (initialStates words 0xfffffffff 0x20820820820820820820820820 0x238e49248e48628a38e38a48e1 8).all (reject 8 1) = true
+    rw [enumerated]
+    exact rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3823
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3823 : RootImpossible 13 3823 := root_from_cut (by decide +kernel) Area3823.restricted
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3839
+def available : List ℕ := [46, 188416, 12058624, 532482, 2129928, 8519712]
+def cuts : List (ℕ × ℕ) := [(3727374, 7), (11714604, 7), (49164, 4), (147492, 4), (1597440, 4), (3194880, 4), (57358, 5), (155686, 5), (10117120, 5), (11714560, 5), (180268, 5), (3727360, 5), (10117158, 6), (188462, 6), (12247040, 6), (1597446, 4), (9584676, 4), (188416, 3), (57344, 2), (155648, 2), (180224, 2), (24576, 1)]
+def words : List W := [
+  packedInput 0x2e 0x3fff 0x3060c183 0x41041040001000040041000041000000 0x0,
+  packedInput 0x2e000 0x1fc000 0x1c3870e1c 0x0 0x41041040000000000000000000000000,
+  packedInput 0xb80000 0x7ffe00000 0x60c183060 0x41041040000040001000041000041000 0x0,
+  packedInput 0x82002 0xfe00000 0x50a14285 0x1000001000000001040000040041040 0x0,
+  packedInput 0x208008 0x7f000007f 0x81020408 0x40040001040001000001040001040000 0x0,
+  packedInput 0x820020 0x3f80 0x50a142850 0x40001000040000040000001041001001 0x0]
+def roots : List St := rootsFromMasks words 0x9e69a69649228a28e38e38e3924924861 [59, 61, 62, 63]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 12247086 2637864 9609222 0x7ffffffff 0x820820820820820820820820820820820 k nu s.ls s.pz s.ws
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerated : initialStates words 0x7ffffffff 0x820820820820820820820820820820820 0x9e69a69649228a28e38e38e3924924861 8 = roots := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds20 : lowerBounds available 1 (cuts.drop 20) := checkedFront 2 (by decide +kernel) True.intro
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds15 : lowerBounds available 1 (cuts.drop 15) := checkedFront 5 (by decide +kernel) bounds20
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := checkedFront 5 (by decide +kernel) bounds15
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := checkedFront 5 (by decide +kernel) bounds10
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := checkedFront 5 (by decide +kernel) bounds5
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : ((roots.drop 0).take 4).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 8 1) = true := all_of_pieces _ _ [4] ⟨partR0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma restricted : localRefute available 12247086 8 1 := by
+  apply checkLocalSearch (target := 2637864) (ngoal := 9609222) (m60 := 0x7ffffffff) (guard := 0x820820820820820820820820820820820)
+    (binit := 0x9e69a69649228a28e38e38e3924924861) (lanes := cuts) (inpw := words)
+  · decide +kernel
+  · exact lowerBounds_valid lower
+  · change (initialStates words 0x7ffffffff 0x820820820820820820820820820820820 0x9e69a69649228a28e38e38e3924924861 8).all (reject 8 1) = true
+    rw [enumerated]
+    exact rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3839
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3839 : RootImpossible 13 3839 := root_from_cut (by decide +kernel) Area3839.restricted
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3959
+def available : List ℕ := [1920, 122880, 1065216, 2130432, 4260864]
+def cuts : List (ℕ × ℕ) := [(3728256, 7), (5858688, 7), (3670912, 5), (5857280, 5), (1573248, 4), (1597440, 4), (1597824, 5), (6923904, 6), (7866240, 5), (7987200, 5), (2663040, 4), (3727360, 4), (4793472, 4), (5768576, 4), (3194880, 4), (5244160, 4), (3195648, 5), (5326080, 5), (7456512, 6), (7341824, 5), (7454720, 5)]
+def words : List W := [
+  packedInput 0x780 0x3ff 0xc6318c63 0x1000000001000040040000040040000 0x0,
+  packedInput 0x1e000 0xffc00 0x318c6318c 0x40000040040000001000001001000 0x0,
+  packedInput 0x104100 0x7c1f 0x421084210 0x1001000040000000000 0x0,
+  packedInput 0x208200 0x3e0003e0 0x210842108 0x40040041000000001041040040 0x0,
+  packedInput 0x410400 0x7c00f8000 0x84210842 0x1001000041000001041001001 0x0]
+def roots : List St := rootsFromMasks words 0x238e28e39249249248e38a39248e3861 [31]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 7989120 6898432 1090688 0x7ffffffff 0x20820820820820820820820820820820 k nu s.ls s.pz s.ws
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerated : initialStates words 0x7ffffffff 0x20820820820820820820820820820820 0x238e28e39249249248e38a39248e3861 8 = roots := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds20 : lowerBounds available 1 (cuts.drop 20) := checkedFront 1 (by decide +kernel) True.intro
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds15 : lowerBounds available 1 (cuts.drop 15) := checkedFront 5 (by decide +kernel) bounds20
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := checkedFront 5 (by decide +kernel) bounds15
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := checkedFront 5 (by decide +kernel) bounds10
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := checkedFront 5 (by decide +kernel) bounds5
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : ((roots.drop 0).take 1).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 8 1) = true := all_of_pieces _ _ [1] ⟨partR0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma restricted : localRefute available 7989120 8 1 := by
+  apply checkLocalSearch (target := 6898432) (ngoal := 1090688) (m60 := 0x7ffffffff) (guard := 0x20820820820820820820820820820820)
+    (binit := 0x238e28e39249249248e38a39248e3861) (lanes := cuts) (inpw := words)
+  · decide +kernel
+  · exact lowerBounds_valid lower
+  · change (initialStates words 0x7ffffffff 0x20820820820820820820820820820820 0x238e28e39249249248e38a39248e3861 8).all (reject 8 1) = true
+    rw [enumerated]
+    exact rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3959
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3959 : RootImpossible 13 3959 := root_from_cut (by decide +kernel) Area3959.restricted
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3999
+def available : List ℕ := [1856, 118784, 7602176, 4296032512, 8592065024, 17184130048]
+def cuts : List (ℕ × ℕ) := [(31138633536, 8), (31146116928, 8), (31146233856, 8), (13962104832, 6), (22554084672, 6), (26843649600, 6), (13962105664, 7), (22554170688, 7), (26850203200, 7), (13958697792, 5), (13962052416, 5), (22548665664, 5), (22554169344, 5), (26850100800, 5), (26850201600, 5), (13958696960, 4), (13962051584, 4), (22548579648, 4), (22554083328, 4), (26843547200, 4), (26843648000, 4), (31138514752, 5)]
+def words : List W := [
+  packedInput 0x740 0x3ffff 0x41041041041041 0x1001001041001000000000000041000 0x0,
+  packedInput 0x1d000 0xffffc0000 0x82082082082082 0x40041041000040001000000001000040 0x0,
+  packedInput 0x740000 0x3ffff000000000 0x104104104104104 0x41040040040000040040000040000001 0x0,
+  packedInput 0x100104100 0x3f000fc0 0x30c30c30c30c30c 0x1040000001040000001000040000000 0x0,
+  packedInput 0x200208200 0xfc000003f000 0x492492492492492 0x1040000001040000040001000000 0x0,
+  packedInput 0x400410400 0x3f000fc0000000 0x861861861861861 0x1040000001040001000040000 0x0]
+def roots : List St := rootsFromMasks words 0x9259659659649249249228a28e38e1861 [63]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 31146235712 1080382272 30065853440 0xfffffffffffffff 0x820820820820820820820820820820820 k nu s.ls s.pz s.ws
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerated : initialStates words 0xfffffffffffffff 0x820820820820820820820820820820820 0x9259659659649249249228a28e38e1861 9 = roots := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds20 : lowerBounds available 1 (cuts.drop 20) := checkedFront 2 (by decide +kernel) True.intro
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds15 : lowerBounds available 1 (cuts.drop 15) := checkedFront 5 (by decide +kernel) bounds20
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := checkedFront 5 (by decide +kernel) bounds15
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := checkedFront 5 (by decide +kernel) bounds10
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := checkedFront 5 (by decide +kernel) bounds5
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : ((roots.drop 0).take 1).all (reject 9 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 9 1) = true := all_of_pieces _ _ [1] ⟨partR0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma restricted : localRefute available 31146235712 9 1 := by
+  apply checkLocalSearch (target := 1080382272) (ngoal := 30065853440) (m60 := 0xfffffffffffffff) (guard := 0x820820820820820820820820820820820)
+    (binit := 0x9259659659649249249228a28e38e1861) (lanes := cuts) (inpw := words)
+  · decide +kernel
+  · exact lowerBounds_valid lower
+  · change (initialStates words 0xfffffffffffffff 0x820820820820820820820820820820820 0x9259659659649249249228a28e38e1861 9).all (reject 9 1) = true
+    rw [enumerated]
+    exact rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3999
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3999 : RootImpossible 13 3999 := root_from_cut (by decide +kernel) Area3999.restricted
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area4087
+def available : List ℕ := [1920, 122880, 532608, 1065216, 2130432, 4260864]
+def cuts : List (ℕ × ℕ) := [(3728256, 7), (5858688, 7), (1573248, 4), (1597440, 4), (3194880, 4), (5244160, 4), (3195648, 5), (5326080, 5), (1597824, 5), (7456512, 6), (3670912, 5), (5857280, 5), (7341824, 5), (7454720, 5), (6923904, 6), (6391296, 4), (532608, 2), (524416, 1), (532480, 1), (2129920, 1), (4195328, 1), (7866240, 5)]
+def words : List W := [
+  packedInput 0x780 0x3ff 0xc6318c63 0x41000000040040000000001040000 0x0,
+  packedInput 0x1e000 0xffc00 0x318c6318c 0x41000040000001001000000040001000 0x0,
+  packedInput 0x82080 0x1f00000 0x14a5294a5 0x1040000040041000040041041000000 0x1041000000000000000000000000,
+  packedInput 0x104100 0x7c1f 0x421084210 0x1041041041000000000000000000000 0x0,
+  packedInput 0x208200 0x3e0003e0 0x210842108 0x1001041000000040001040040041040 0x40000000000000000000000000000,
+  packedInput 0x410400 0x7c00f8000 0x84210842 0x41041000000001001001001041001 0x1000000000000000000000000000000]
+def roots : List St := rootsFromMasks words 0x8e79e79e69228e38e38a38e3924924861 [31, 47, 55, 59, 63]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 7989120 6898432 1090688 0x7ffffffff 0x820820820820820820820820820820820 k nu s.ls s.pz s.ws
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerated : initialStates words 0x7ffffffff 0x820820820820820820820820820820820 0x8e79e79e69228e38e38a38e3924924861 8 = roots := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds20 : lowerBounds available 1 (cuts.drop 20) := checkedFront 2 (by decide +kernel) True.intro
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds15 : lowerBounds available 1 (cuts.drop 15) := checkedFront 5 (by decide +kernel) bounds20
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := checkedFront 5 (by decide +kernel) bounds15
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := checkedFront 5 (by decide +kernel) bounds10
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := checkedFront 5 (by decide +kernel) bounds5
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : ((roots.drop 0).take 5).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 8 1) = true := all_of_pieces _ _ [5] ⟨partR0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma restricted : localRefute available 7989120 8 1 := by
+  apply checkLocalSearch (target := 6898432) (ngoal := 1090688) (m60 := 0x7ffffffff) (guard := 0x820820820820820820820820820820820)
+    (binit := 0x8e79e79e69228e38e38a38e3924924861) (lanes := cuts) (inpw := words)
+  · decide +kernel
+  · exact lowerBounds_valid lower
+  · change (initialStates words 0x7ffffffff 0x820820820820820820820820820820820 0x8e79e79e69228e38e38a38e3924924861 8).all (reject 8 1) = true
+    rw [enumerated]
+    exact rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area4087
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot4087 : RootImpossible 13 4087 := root_from_cut (by decide +kernel) Area4087.restricted
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area4091
+def available : List ℕ := [28, 1792, 7340032, 1065220, 2130440, 4260880]
+def cuts : List (ℕ × ℕ) := [(116508, 7), (7454748, 7), (49164, 4), (98328, 4), (99840, 4), (3194880, 4), (49932, 5), (3195648, 5), (6389784, 5), (6391296, 5), (99864, 5), (3194892, 5), (7456512, 6), (3195660, 6), (6391320, 6), (116480, 5), (7454720, 5), (5326100, 5), (5326080, 4), (66576, 2), (1064964, 2), (16388, 1)]
+def words : List W := [
+  packedInput 0x1c 0x1f 0xc6318c63 0x1001040001000040040041000000 0x0,
+  packedInput 0x700 0x7fe0 0x108421084 0x41000001000000040001000040041040 0x0,
+  packedInput 0x700000 0x7fe000000 0x421084210 0x40040000040000001000001001041001 0x0,
+  packedInput 0x104104 0xf83e0 0x46318c631 0x40000001000001041000001040000 0x41000000000000000000000000000000,
+  packedInput 0x208208 0x3e007c1f 0x210842108 0x41041040000000000000000000000000 0x0,
+  packedInput 0x410410 0x7c1f00000 0x18c6318c6 0x41000000000040040000041040001000 0x40000000000000000000000000000]
+def roots : List St := rootsFromMasks words 0x9e69a48e38e28a28e38e38e3924924861 [31, 47, 55, 63]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 7456540 6374152 1082388 0x7ffffffff 0x820820820820820820820820820820820 k nu s.ls s.pz s.ws
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerated : initialStates words 0x7ffffffff 0x820820820820820820820820820820820 0x9e69a48e38e28a28e38e38e3924924861 8 = roots := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds20 : lowerBounds available 1 (cuts.drop 20) := checkedFront 2 (by decide +kernel) True.intro
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds15 : lowerBounds available 1 (cuts.drop 15) := checkedFront 5 (by decide +kernel) bounds20
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := checkedFront 5 (by decide +kernel) bounds15
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := checkedFront 5 (by decide +kernel) bounds10
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := checkedFront 5 (by decide +kernel) bounds5
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : ((roots.drop 0).take 4).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 8 1) = true := all_of_pieces _ _ [4] ⟨partR0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma restricted : localRefute available 7456540 8 1 := by
+  apply checkLocalSearch (target := 6374152) (ngoal := 1082388) (m60 := 0x7ffffffff) (guard := 0x820820820820820820820820820820820)
+    (binit := 0x9e69a48e38e28a28e38e38e3924924861) (lanes := cuts) (inpw := words)
+  · decide +kernel
+  · exact lowerBounds_valid lower
+  · change (initialStates words 0x7ffffffff 0x820820820820820820820820820820820 0x9e69a48e38e28a28e38e38e3924924861 8).all (reject 8 1) = true
+    rw [enumerated]
+    exact rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area4091
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot4091 : RootImpossible 13 4091 := root_from_cut (by decide +kernel) Area4091.restricted
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area4094
+def available : List ℕ := [3328, 212992, 13631488, 1065220, 4260880, 8521760]
+def cuts : List (ℕ × ℕ) := [(216372, 7), (13844532, 7), (2340, 4), (147492, 4), (196656, 4), (12582960, 4), (199728, 5), (9439524, 5), (9584676, 5), (12586032, 5), (149796, 5), (12779568, 5), (13634868, 6), (9586980, 6), (12782640, 6), (3380, 4), (13631540, 4), (8521760, 3), (133152, 2), (8390688, 2), (8519712, 2), (2080, 1)]
+def words : List W := [
+  packedInput 0xd00 0x3f80 0xc183060c 0x1000001000000040001000041040040 0x0,
+  packedInput 0x34000 0xfffc000 0x102040810 0x40040001040001000040040040001000 0x0,
+  packedInput 0xd00000 0x7f0000000 0x60c183060 0x40001000040000001000001001041001 0x0,
+  packedInput 0x104104 0x1fff80 0x2142850a1 0x41041040001000040040001041000000 0x0,
+  packedInput 0x410410 0x7ffe00000 0x60c18306 0x41041040000040001001040000041000 0x0,
+  packedInput 0x820820 0x7f 0x58b162c58 0x0 0x41041040000000000000000000000000]
+def roots : List St := rootsFromMasks words 0x9e69a69649228a28e38e38e3924924861 [31, 47, 55, 63]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 13847860 4276512 9571348 0x7ffffffff 0x820820820820820820820820820820820 k nu s.ls s.pz s.ws
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerated : initialStates words 0x7ffffffff 0x820820820820820820820820820820820 0x9e69a69649228a28e38e38e3924924861 8 = roots := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds20 : lowerBounds available 1 (cuts.drop 20) := checkedFront 2 (by decide +kernel) True.intro
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds15 : lowerBounds available 1 (cuts.drop 15) := checkedFront 5 (by decide +kernel) bounds20
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := checkedFront 5 (by decide +kernel) bounds15
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := checkedFront 5 (by decide +kernel) bounds10
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := checkedFront 5 (by decide +kernel) bounds5
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : ((roots.drop 0).take 4).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 8 1) = true := all_of_pieces _ _ [4] ⟨partR0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma restricted : localRefute available 13847860 8 1 := by
+  apply checkLocalSearch (target := 4276512) (ngoal := 9571348) (m60 := 0x7ffffffff) (guard := 0x820820820820820820820820820820820)
+    (binit := 0x9e69a69649228a28e38e38e3924924861) (lanes := cuts) (inpw := words)
+  · decide +kernel
+  · exact lowerBounds_valid lower
+  · change (initialStates words 0x7ffffffff 0x820820820820820820820820820820820 0x9e69a69649228a28e38e38e3924924861 8).all (reject 8 1) = true
+    rw [enumerated]
+    exact rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area4094
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot4094 : RootImpossible 13 4094 := root_from_cut (by decide +kernel) Area4094.restricted
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3071
+def available : List ℕ := [62, 3968, 253952, 16252928, 532610, 1065220, 2130440, 8521760]
+def cuts : List (ℕ × ℕ) := [(233016, 7), (14909496, 7), (15441978, 8), (15974460, 8), (249660, 8), (14377014, 8), (14913080, 8), (241338, 8), (16506942, 9), (98328, 4), (99840, 4), (196656, 4), (5244160, 4), (12582960, 4), (106522, 5), (108160, 5), (116480, 5), (204850, 5), (232960, 5), (7341824, 5), (13631540, 5), (13634816, 5)]
+def words : List W := [
+  packedInput 0x3e 0x3fffff 0x700e01c0380700e01c03807 0x40041001040001001000000000000000 0x0,
+  packedInput 0xf80 0xfffffc00000 0x380700e01c0380700e01c038 0x1000040001040040041000040041040 0x0,
+  packedInput 0x3e000 0x3fffff00000000000 0x1c0380700e01c0380700e01c0 0x41040000000041000000000000000000 0x0,
+  packedInput 0xf80000 0x7fffffffc0000000000000000 0x600c0180300600c0180300600 0x1041041000041040040001000001 0x0,
+  packedInput 0x82082 0x1ffc0000000000000000 0x490921242484909212424849 0x41041001000041041040001001040041 0x0,
+  packedInput 0x104104 0x7ff001ffc00000 0x2024048090120240480901202 0x1040041040041040041000001041 0x0,
+  packedInput 0x208208 0xffe00000000ffe000007ff 0x801002004008010020040080 0x41000040000041040000000040000000 0x0,
+  packedInput 0x820820 0x3ff800 0x520a4148290520a4148290520 0x40001041001001040000000000000 0x0]
+def roots : List St := rootsFromMasks words 0x9659659659659a69a69a18a28a28a28e3 [247, 251, 253, 254, 255]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 16510910 6898472 9612438 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820820 k nu s.ls s.pz s.ws
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerated : initialStates words 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820820 0x9659659659659a69a69a18a28a28a28e3 10 = roots := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds20 : lowerBounds available 1 (cuts.drop 20) := checkedFront 2 (by decide +kernel) True.intro
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds15 : lowerBounds available 1 (cuts.drop 15) := checkedFront 5 (by decide +kernel) bounds20
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := checkedFront 5 (by decide +kernel) bounds15
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := checkedFront 5 (by decide +kernel) bounds10
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := checkedFront 5 (by decide +kernel) bounds5
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : ((roots.drop 0).take 2).all (reject 10 1) = true := by decide +kernel
+abbrev statesR1 := ((roots.drop 2).take 1)
+abbrev statesR1B := statesR1.flatMap (kidsLB 16510910 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR1B0 : ((statesR1B.drop 0).take 14).all (reject 9 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR1B1 : ((statesR1B.drop 14).take 6).all (reject 9 1) = true := by decide +kernel
+abbrev statesR1U := statesR1.flatMap (kidsLU 16510910 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR1U0 : ((statesR1U.drop 0).take 4).all (reject 9 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR1 : statesR1.all (reject 10 1) = true := by
+  apply splitSearch (depth := 7) [14, 6] [4]
+  · decide +kernel
+  · exact ⟨partR1B0, partR1B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR1U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR2 : ((roots.drop 3).take 1).all (reject 10 1) = true := by decide +kernel
+abbrev statesR3 := ((roots.drop 4).take 1)
+abbrev statesR3B := statesR3.flatMap (kidsLB 16510910 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR3B0 : ((statesR3B.drop 0).take 21).all (reject 9 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR3B1 : ((statesR3B.drop 21).take 2).all (reject 9 1) = true := by decide +kernel
+abbrev statesR3U := statesR3.flatMap (kidsLU 16510910 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR3U0 : ((statesR3U.drop 0).take 3).all (reject 9 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR3 : statesR3.all (reject 10 1) = true := by
+  apply splitSearch (depth := 7) [21, 2] [3]
+  · decide +kernel
+  · exact ⟨partR3B0, partR3B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR3U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 10 1) = true := all_of_pieces _ _ [2, 1, 1, 1] ⟨partR0, partR1, partR2, partR3, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma restricted : localRefute available 16510910 10 1 := by
+  apply checkLocalSearch (target := 6898472) (ngoal := 9612438) (m60 := 0x7ffffffffffffffffffffffff) (guard := 0x820820820820820820820820820820820)
+    (binit := 0x9659659659659a69a69a18a28a28a28e3) (lanes := cuts) (inpw := words)
+  · decide +kernel
+  · exact lowerBounds_valid lower
+  · change (initialStates words 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820820 0x9659659659659a69a69a18a28a28a28e3 10).all (reject 10 1) = true
+    rw [enumerated]
+    exact rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3071
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3071 : RootImpossible 13 3071 := root_from_cut (by decide +kernel) Area3071.restricted
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3935
+def available : List ℕ := [62, 3968, 16252928, 1040187392, 4363124996, 8726249992, 17452499984, 34904999968]
+def cuts : List (ℕ × ℕ) := [(49404185518, 9), (50175934510, 9), (67628433470, 9), (58902187446, 9), (50175937454, 9), (67628437376, 9), (32723437470, 9), (63265312442, 9), (58902183990, 8), (58902187392, 8), (32723437440, 8), (63265308730, 8), (32723435550, 8), (41449687462, 8), (15270937486, 8), (45812812458, 8), (40812153254, 7), (41449685030, 7), (23997187456, 7), (45108169386, 7), (45812809770, 7), (15036056462, 7), (15270936590, 7), (66588250046, 9), (1056444350, 9), (50175937408, 7), (57996217782, 7), (63265312384, 7), (62292233914, 7), (32220120990, 7), (920128950, 8), (511182750, 8), (783813550, 8), (32715573150, 7), (67628433408, 7), (1056440382, 8), (23997187478, 7), (1056444288, 8), (15270937472, 6), (32723435520, 6), (41449687424, 6), (49404182574, 6), (49404185472, 6), (50175934464, 6), (54539059250, 6)]
+def words : List W := [
+  packedInput 0x3e 0x3fffffff 0x38007000e001c0038007000e001c0038007 0x41001041040001000000000040040000000001000000000001040000040000000 0x0,
+  packedInput 0xf80 0xfffffffc0000000 0x1c0038007000e001c0038007000e001c0038 0x1040040040000041000000000000000001001000040000001040001000000001040 0x0,
+  packedInput 0xf80000 0x1fffffffffff000000000000000 0x6000c00180030006000c00180030006000c0 0x40000000000000000000000000000000000000000000000000 0x0,
+  packedInput 0x3e000000 0x3ffffffffffe00000000000000000000000000 0x180030006000c00180030006000c001800300 0x1040000000000000000041001000040040040001000000000000000000000001 0x0,
+  packedInput 0x104100104 0xfffe000000000000001fffc0000000 0x4210842108421084210842108421084210842 0x1000000000000000000000001040000000001040000040000040000040000000000 0x0,
+  packedInput 0x208200208 0x7fff00000003fff8000fffe00000007fff 0x8001000200040008001000200040008001000 0x1000001000001000000001000001000000000001041000040000041000000040000 0x0,
+  packedInput 0x410400410 0x3fff80000001fffc0000000000000000000000 0x100a20144028805100a20144028805100a2014 0x41041001000000001000000000040001041040041041040000000000001000041 0x0,
+  packedInput 0x820800820 0x3fff8000 0x215042a085410a8215042a085410a8215042a0 0x41001000040040040000000001040001000001001001000001000000000 0x0]
+def roots : List St := rootsFromMasks words 0x259659659658e48e49238e39249249228a49249249248e38e38e38e38a28a28a28a2 [255]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 67628437438 476578600 67151858838 0x3fffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 k nu s.ls s.pz s.ws
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerated : initialStates words 0x3fffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 0x259659659658e48e49238e39249249228a49249249248e38e38e38e38a28a28a28a2 11 = roots := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds40 : lowerBounds available 1 (cuts.drop 40) := checkedFront 5 (by decide +kernel) True.intro
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds35 : lowerBounds available 1 (cuts.drop 35) := checkedFront 5 (by decide +kernel) bounds40
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds30 : lowerBounds available 1 (cuts.drop 30) := checkedFront 5 (by decide +kernel) bounds35
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds25 : lowerBounds available 1 (cuts.drop 25) := checkedFront 5 (by decide +kernel) bounds30
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds20 : lowerBounds available 1 (cuts.drop 20) := checkedFront 5 (by decide +kernel) bounds25
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds15 : lowerBounds available 1 (cuts.drop 15) := checkedFront 5 (by decide +kernel) bounds20
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := checkedFront 5 (by decide +kernel) bounds15
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := checkedFront 5 (by decide +kernel) bounds10
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := checkedFront 5 (by decide +kernel) bounds5
+abbrev statesR0 := ((roots.drop 0).take 1)
+abbrev statesR0B := statesR0.flatMap (kidsLB 67628437438 0x3fffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 10)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B0 : ((statesR0B.drop 0).take 2).all (reject 10 1) = true := by decide +kernel
+abbrev statesR0B1 := ((statesR0B.drop 2).take 1)
+abbrev statesR0B1B := statesR0B1.flatMap (kidsLB 67628437438 0x3fffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B1B0 : ((statesR0B1B.drop 0).take 29).all (reject 9 1) = true := by decide +kernel
+abbrev statesR0B1U := statesR0B1.flatMap (kidsLU 67628437438 0x3fffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B1U0 : ((statesR0B1U.drop 0).take 5).all (reject 9 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B1 : statesR0B1.all (reject 10 1) = true := by
+  apply splitSearch (depth := 7) [29] [5]
+  · decide +kernel
+  · exact ⟨partR0B1B0, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0B1U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B2 : ((statesR0B.drop 3).take 2).all (reject 10 1) = true := by decide +kernel
+abbrev statesR0B3 := ((statesR0B.drop 5).take 1)
+abbrev statesR0B3B := statesR0B3.flatMap (kidsLB 67628437438 0x3fffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B3B0 : ((statesR0B3B.drop 0).take 8).all (reject 9 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B3B1 : ((statesR0B3B.drop 8).take 11).all (reject 9 1) = true := by decide +kernel
+abbrev statesR0B3U := statesR0B3.flatMap (kidsLU 67628437438 0x3fffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B3U0 : ((statesR0B3U.drop 0).take 6).all (reject 9 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B3 : statesR0B3.all (reject 10 1) = true := by
+  apply splitSearch (depth := 7) [8, 11] [6]
+  · decide +kernel
+  · exact ⟨partR0B3B0, partR0B3B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0B3U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B4 : ((statesR0B.drop 6).take 1).all (reject 10 1) = true := by decide +kernel
+abbrev statesR0B5 := ((statesR0B.drop 7).take 1)
+abbrev statesR0B5B := statesR0B5.flatMap (kidsLB 67628437438 0x3fffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B5B0 : ((statesR0B5B.drop 0).take 11).all (reject 9 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B5B1 : ((statesR0B5B.drop 11).take 12).all (reject 9 1) = true := by decide +kernel
+abbrev statesR0B5U := statesR0B5.flatMap (kidsLU 67628437438 0x3fffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B5U0 : ((statesR0B5U.drop 0).take 4).all (reject 9 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B5 : statesR0B5.all (reject 10 1) = true := by
+  apply splitSearch (depth := 7) [11, 12] [4]
+  · decide +kernel
+  · exact ⟨partR0B5B0, partR0B5B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0B5U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B6 : ((statesR0B.drop 8).take 1).all (reject 10 1) = true := by decide +kernel
+abbrev statesR0B7 := ((statesR0B.drop 9).take 1)
+abbrev statesR0B7B := statesR0B7.flatMap (kidsLB 67628437438 0x3fffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B7B0 : ((statesR0B7B.drop 0).take 16).all (reject 9 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B7B1 : ((statesR0B7B.drop 16).take 3).all (reject 9 1) = true := by decide +kernel
+abbrev statesR0B7U := statesR0B7.flatMap (kidsLU 67628437438 0x3fffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B7U0 : ((statesR0B7U.drop 0).take 7).all (reject 9 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B7 : statesR0B7.all (reject 10 1) = true := by
+  apply splitSearch (depth := 7) [16, 3] [7]
+  · decide +kernel
+  · exact ⟨partR0B7B0, partR0B7B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0B7U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B8 : ((statesR0B.drop 10).take 1).all (reject 10 1) = true := by decide +kernel
+abbrev statesR0B9 := ((statesR0B.drop 11).take 1)
+abbrev statesR0B9B := statesR0B9.flatMap (kidsLB 67628437438 0x3fffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B9B0 : ((statesR0B9B.drop 0).take 30).all (reject 9 1) = true := by decide +kernel
+abbrev statesR0B9U := statesR0B9.flatMap (kidsLU 67628437438 0x3fffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B9U0 : ((statesR0B9U.drop 0).take 6).all (reject 9 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B9 : statesR0B9.all (reject 10 1) = true := by
+  apply splitSearch (depth := 7) [30] [6]
+  · decide +kernel
+  · exact ⟨partR0B9B0, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0B9U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B10 : ((statesR0B.drop 12).take 3).all (reject 10 1) = true := by decide +kernel
+abbrev statesR0B11 := ((statesR0B.drop 15).take 1)
+abbrev statesR0B11B := statesR0B11.flatMap (kidsLB 67628437438 0x3fffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B11B0 : ((statesR0B11B.drop 0).take 27).all (reject 9 1) = true := by decide +kernel
+abbrev statesR0B11U := statesR0B11.flatMap (kidsLU 67628437438 0x3fffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B11U0 : ((statesR0B11U.drop 0).take 6).all (reject 9 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B11 : statesR0B11.all (reject 10 1) = true := by
+  apply splitSearch (depth := 7) [27] [6]
+  · decide +kernel
+  · exact ⟨partR0B11B0, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0B11U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B12 : ((statesR0B.drop 16).take 2).all (reject 10 1) = true := by decide +kernel
+abbrev statesR0B13 := ((statesR0B.drop 18).take 1)
+abbrev statesR0B13B := statesR0B13.flatMap (kidsLB 67628437438 0x3fffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B13B0 : ((statesR0B13B.drop 0).take 18).all (reject 9 1) = true := by decide +kernel
+abbrev statesR0B13U := statesR0B13.flatMap (kidsLU 67628437438 0x3fffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B13U0 : ((statesR0B13U.drop 0).take 5).all (reject 9 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B13 : statesR0B13.all (reject 10 1) = true := by
+  apply splitSearch (depth := 7) [18] [5]
+  · decide +kernel
+  · exact ⟨partR0B13B0, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0B13U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B14 : ((statesR0B.drop 19).take 4).all (reject 10 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B15 : ((statesR0B.drop 23).take 2).all (reject 10 1) = true := by decide +kernel
+abbrev statesR0B16 := ((statesR0B.drop 25).take 1)
+abbrev statesR0B16B := statesR0B16.flatMap (kidsLB 67628437438 0x3fffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B16B0 : ((statesR0B16B.drop 0).take 16).all (reject 9 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B16B1 : ((statesR0B16B.drop 16).take 3).all (reject 9 1) = true := by decide +kernel
+abbrev statesR0B16U := statesR0B16.flatMap (kidsLU 67628437438 0x3fffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B16U0 : ((statesR0B16U.drop 0).take 4).all (reject 9 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B16 : statesR0B16.all (reject 10 1) = true := by
+  apply splitSearch (depth := 7) [16, 3] [4]
+  · decide +kernel
+  · exact ⟨partR0B16B0, partR0B16B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0B16U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B17 : ((statesR0B.drop 26).take 5).all (reject 10 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B18 : ((statesR0B.drop 31).take 5).all (reject 10 1) = true := by decide +kernel
+abbrev statesR0U := statesR0.flatMap (kidsLU 67628437438 0x3fffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 10)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0U0 : ((statesR0U.drop 0).take 6).all (reject 10 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : statesR0.all (reject 11 1) = true := by
+  apply splitSearch (depth := 8) [2, 1, 2, 1, 1, 1, 1, 1, 1, 1, 3, 1, 2, 1, 4, 2, 1, 5, 5] [6]
+  · decide +kernel
+  · exact ⟨partR0B0, partR0B1, partR0B2, partR0B3, partR0B4, partR0B5, partR0B6, partR0B7, partR0B8, partR0B9, partR0B10, partR0B11, partR0B12, partR0B13, partR0B14, partR0B15, partR0B16, partR0B17, partR0B18, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 11 1) = true := all_of_pieces _ _ [1] ⟨partR0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma restricted : localRefute available 67628437438 11 1 := by
+  apply checkLocalSearch (target := 476578600) (ngoal := 67151858838) (m60 := 0x3fffffffffffffffffffffffffffffffffffff) (guard := 0x20820820820820820820820820820820820820820820820820820820820820820820)
+    (binit := 0x259659659658e48e49238e39249249228a49249249248e38e38e38e38a28a28a28a2) (lanes := cuts) (inpw := words)
+  · decide +kernel
+  · exact lowerBounds_valid lower
+  · change (initialStates words 0x3fffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 0x259659659658e48e49238e39249249228a49249249248e38e38e38e38a28a28a28a2 11).all (reject 11 1) = true
+    rw [enumerated]
+    exact rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3935
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3935 : RootImpossible 13 3935 := root_from_cut (by decide +kernel) Area3935.restricted
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3967
+def available : List ℕ := [62, 3968, 253952, 16252928, 1065220, 2130440, 4260880, 8521760]
+def cuts : List (ℕ × ℕ) := [(7989120, 8), (1573248, 4), (1597440, 4), (8912930, 4), (3670912, 5), (5857280, 5), (9961510, 5), (9963904, 5), (10117120, 5), (11010090, 5), (12058670, 6), (12061568, 6), (14376960, 6), (3727374, 6), (13312050, 6), (7987230, 7), (15441978, 7), (9963942, 6), (10117158, 6), (3728270, 7), (12247086, 7), (14377014, 7), (12250030, 9), (7989150, 9), (16510848, 9), (14380470, 9)]
+def words : List W := [
+  packedInput 0x3e 0x3fffff 0x700e01c0380700e01c03807 0x1000000000000000001040001040041001041 0x0,
+  packedInput 0xf80 0xfffffc00000 0x380700e01c0380700e01c038 0x41001001041041001041001040041000 0x0,
+  packedInput 0x3e000 0x3fffff00000000000 0x1c0380700e01c0380700e01c0 0x40000000041040041001040040 0x0,
+  packedInput 0xf80000 0x7fffffffc0000000000000000 0x600c0180300600c0180300600 0x0 0x0,
+  packedInput 0x104104 0x7ff001ffc00000 0x2024048090120240480901202 0x1001000000040000000040000 0x0,
+  packedInput 0x208208 0xffe00000000ffe000007ff 0x801002004008010020040080 0x40000040001040001001000001041040041040 0x0,
+  packedInput 0x410410 0x7ff000003ff80000000000000 0x140280500a0140280500a014 0x1001041040000040041041041001041040 0x0,
+  packedInput 0x820820 0x3ff800 0x520a4148290520a4148290520 0x40000040000040040000000000041001041 0x0]
+def roots : List St := rootsFromMasks words 0x8618618e38e49238e49249249659659659a69a2 [247, 251, 253, 254, 255]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 16510910 6898472 9612438 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820820820820 k nu s.ls s.pz s.ws
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerated : initialStates words 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820820820820 0x8618618e38e49238e49249249659659659a69a2 10 = roots := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds25 : lowerBounds available 1 (cuts.drop 25) := checkedFront 1 (by decide +kernel) True.intro
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds20 : lowerBounds available 1 (cuts.drop 20) := checkedFront 5 (by decide +kernel) bounds25
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds15 : lowerBounds available 1 (cuts.drop 15) := checkedFront 5 (by decide +kernel) bounds20
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := checkedFront 5 (by decide +kernel) bounds15
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := checkedFront 5 (by decide +kernel) bounds10
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := checkedFront 5 (by decide +kernel) bounds5
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : ((roots.drop 0).take 1).all (reject 10 1) = true := by decide +kernel
+abbrev statesR1 := ((roots.drop 1).take 1)
+abbrev statesR1B := statesR1.flatMap (kidsLB 16510910 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR1B0 : ((statesR1B.drop 0).take 16).all (reject 9 1) = true := by decide +kernel
+abbrev statesR1U := statesR1.flatMap (kidsLU 16510910 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR1U0 : ((statesR1U.drop 0).take 4).all (reject 9 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR1 : statesR1.all (reject 10 1) = true := by
+  apply splitSearch (depth := 7) [16] [4]
+  · decide +kernel
+  · exact ⟨partR1B0, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR1U0, finishedPieces (by decide +kernel)⟩
+abbrev statesR2 := ((roots.drop 2).take 1)
+abbrev statesR2B := statesR2.flatMap (kidsLB 16510910 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR2B0 : ((statesR2B.drop 0).take 7).all (reject 9 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR2B1 : ((statesR2B.drop 7).take 9).all (reject 9 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR2B2 : ((statesR2B.drop 16).take 3).all (reject 9 1) = true := by decide +kernel
+abbrev statesR2U := statesR2.flatMap (kidsLU 16510910 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR2U0 : ((statesR2U.drop 0).take 5).all (reject 9 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR2 : statesR2.all (reject 10 1) = true := by
+  apply splitSearch (depth := 7) [7, 9, 3] [5]
+  · decide +kernel
+  · exact ⟨partR2B0, partR2B1, partR2B2, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR2U0, finishedPieces (by decide +kernel)⟩
+abbrev statesR3 := ((roots.drop 3).take 1)
+abbrev statesR3B := statesR3.flatMap (kidsLB 16510910 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR3B0 : ((statesR3B.drop 0).take 19).all (reject 9 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR3B1 : ((statesR3B.drop 19).take 2).all (reject 9 1) = true := by decide +kernel
+abbrev statesR3U := statesR3.flatMap (kidsLU 16510910 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR3U0 : ((statesR3U.drop 0).take 5).all (reject 9 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR3 : statesR3.all (reject 10 1) = true := by
+  apply splitSearch (depth := 7) [19, 2] [5]
+  · decide +kernel
+  · exact ⟨partR3B0, partR3B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR3U0, finishedPieces (by decide +kernel)⟩
+abbrev statesR4 := ((roots.drop 4).take 1)
+abbrev statesR4B := statesR4.flatMap (kidsLB 16510910 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR4B0 : ((statesR4B.drop 0).take 11).all (reject 9 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR4B1 : ((statesR4B.drop 11).take 20).all (reject 9 1) = true := by decide +kernel
+abbrev statesR4U := statesR4.flatMap (kidsLU 16510910 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR4U0 : ((statesR4U.drop 0).take 4).all (reject 9 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR4 : statesR4.all (reject 10 1) = true := by
+  apply splitSearch (depth := 7) [11, 20] [4]
+  · decide +kernel
+  · exact ⟨partR4B0, partR4B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR4U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 10 1) = true := all_of_pieces _ _ [1, 1, 1, 1, 1] ⟨partR0, partR1, partR2, partR3, partR4, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma restricted : localRefute available 16510910 10 1 := by
+  apply checkLocalSearch (target := 6898472) (ngoal := 9612438) (m60 := 0x7ffffffffffffffffffffffff) (guard := 0x820820820820820820820820820820820820820)
+    (binit := 0x8618618e38e49238e49249249659659659a69a2) (lanes := cuts) (inpw := words)
+  · decide +kernel
+  · exact lowerBounds_valid lower
+  · change (initialStates words 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820820820820 0x8618618e38e49238e49249249659659659a69a2 10).all (reject 10 1) = true
+    rw [enumerated]
+    exact rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area3967
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot3967 : RootImpossible 13 3967 := root_from_cut (by decide +kernel) Area3967.restricted
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area4031
+def available : List ℕ := [55, 3520, 225280, 14417920, 532610, 1065220, 4260880, 8521760]
+def cuts : List (ℕ × ℕ) := [(10226151, 8), (10383399, 8), (13897077, 8), (14643255, 9), (220533, 8), (13578291, 8), (14110773, 8), (228855, 8), (203889, 6), (1835463, 6), (1863687, 6), (5506389, 6), (9177315, 6), (9318435, 6), (9701733, 6), (9850917, 6), (12848241, 6), (14114165, 8), (212211, 7), (6123543, 7), (14421495, 9), (6124992, 7)]
+def words : List W := [
+  packedInput 0x37 0xfffff 0x1c0701c0701c0701c0701c07 0x40000000000000000000000000000000 0x0,
+  packedInput 0xdc0 0xfffff00000 0xe0380e0380e0380e0380e038 0x40000040040001000001040040040 0x0,
+  packedInput 0x37000 0x3fffffff0000000000 0x300c0300c0300c0300c0300c0 0x1000001001001040040000000001001 0x0,
+  packedInput 0xdc0000 0xfffffffc00000000000000000 0xc0300c0300c0300c0300c0300 0x1000000000000001040001000000 0x0,
+  packedInput 0x82082 0x3ff00000000000000000000 0x1244912449124491244912449 0x41041000040001001001001000 0x0,
+  packedInput 0x104104 0xffc00ffc0000000 0x4090240902409024090240902 0x1001000041000001000040000000 0x0,
+  packedInput 0x410410 0xffc00003ff000000000000000 0x501405014050140501405014 0x41041001040000000000041 0x0,
+  packedInput 0x820820 0xffc00 0xa82a0a82a0a82a0a82a0a82a0 0x40040000000000041040000000000000 0x0]
+def roots : List St := rootsFromMasks words 0x8e18e38a49249249249248a28a28628a2 [247, 251, 253, 254, 255]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 14646775 5067105 9579670 0xfffffffffffffffffffffffff 0x820820820820820820820820820820820 k nu s.ls s.pz s.ws
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerated : initialStates words 0xfffffffffffffffffffffffff 0x820820820820820820820820820820820 0x8e18e38a49249249249248a28a28628a2 10 = roots := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds20 : lowerBounds available 1 (cuts.drop 20) := checkedFront 2 (by decide +kernel) True.intro
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds15 : lowerBounds available 1 (cuts.drop 15) := checkedFront 5 (by decide +kernel) bounds20
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := checkedFront 5 (by decide +kernel) bounds15
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := checkedFront 5 (by decide +kernel) bounds10
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := checkedFront 5 (by decide +kernel) bounds5
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : ((roots.drop 0).take 2).all (reject 10 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR1 : ((roots.drop 2).take 2).all (reject 10 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR2 : ((roots.drop 4).take 1).all (reject 10 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 10 1) = true := all_of_pieces _ _ [2, 2, 1] ⟨partR0, partR1, partR2, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma restricted : localRefute available 14646775 10 1 := by
+  apply checkLocalSearch (target := 5067105) (ngoal := 9579670) (m60 := 0xfffffffffffffffffffffffff) (guard := 0x820820820820820820820820820820820)
+    (binit := 0x8e18e38a49249249249248a28a28628a2) (lanes := cuts) (inpw := words)
+  · decide +kernel
+  · exact lowerBounds_valid lower
+  · change (initialStates words 0xfffffffffffffffffffffffff 0x820820820820820820820820820820820 0x8e18e38a49249249249248a28a28628a2 10).all (reject 10 1) = true
+    rw [enumerated]
+    exact rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area4031
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot4031 : RootImpossible 13 4031 := root_from_cut (by decide +kernel) Area4031.restricted
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area4079
+def available : List ℕ := [46, 188416, 12058624, 34086914, 68173828, 136347656, 545390624]
+def cuts : List (ℕ × ℕ) := [(102236160, 4), (603979812, 4), (102236166, 5), (613416996, 5), (238608384, 6), (738377772, 6), (238608398, 7), (749912108, 7), (647495718, 6), (238551040, 5), (738197548, 5), (238551054, 6), (749731884, 6), (783810606, 7), (771940398, 7), (783998976, 7), (204521484, 5), (771751982, 5), (783810560, 5), (201375756, 4), (204521472, 4), (637534246, 4)]
+def words : List W := [
+  packedInput 0x2e 0x3ffff 0xc06030180c0603 0x1001000040000000040000001000001 0x0,
+  packedInput 0x2e000 0x7fc0000 0x70381c0e070381c 0x40001040000041041041000000041041 0x0,
+  packedInput 0xb80000 0x1ffff8000000 0x180c06030180c060 0x40040040001000001000000040000040 0x0,
+  packedInput 0x2082002 0xff8000000 0x2150a8542a150a85 0x1040001000001001000040040040040 0x0,
+  packedInput 0x4104004 0x3fe00007fc0000 0x884422110884422 0x0 0x0,
+  packedInput 0x8208008 0x7fc01ff0000001ff 0x201008040201008 0x40000000000000000001000000041041 0x0,
+  packedInput 0x20820020 0x3fe00 0x542a150a8542a150 0x1040001000000040040001001001001 0x0]
+def roots : List St := rootsFromMasks words 0x9659649248a28a38e49238a28e3924965 [63, 95, 111, 119, 127]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 783999022 203964456 580034566 0x7fffffffffffffff 0x820820820820820820820820820820820 k nu s.ls s.pz s.ws
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerated : initialStates words 0x7fffffffffffffff 0x820820820820820820820820820820820 0x9659649248a28a38e49238a28e3924965 9 = roots := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds20 : lowerBounds available 1 (cuts.drop 20) := checkedFront 2 (by decide +kernel) True.intro
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds15 : lowerBounds available 1 (cuts.drop 15) := checkedFront 5 (by decide +kernel) bounds20
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := checkedFront 5 (by decide +kernel) bounds15
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := checkedFront 5 (by decide +kernel) bounds10
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := checkedFront 5 (by decide +kernel) bounds5
+abbrev statesR0 := ((roots.drop 0).take 1)
+abbrev statesR0B := statesR0.flatMap (kidsLB 783999022 0x7fffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B0 : ((statesR0B.drop 0).take 15).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B1 : ((statesR0B.drop 15).take 18).all (reject 8 1) = true := by decide +kernel
+abbrev statesR0U := statesR0.flatMap (kidsLU 783999022 0x7fffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0U0 : ((statesR0U.drop 0).take 7).all (reject 8 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : statesR0.all (reject 9 1) = true := by
+  apply splitSearch (depth := 6) [15, 18] [7]
+  · decide +kernel
+  · exact ⟨partR0B0, partR0B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0U0, finishedPieces (by decide +kernel)⟩
+abbrev statesR1 := ((roots.drop 1).take 1)
+abbrev statesR1B := statesR1.flatMap (kidsLB 783999022 0x7fffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR1B0 : ((statesR1B.drop 0).take 13).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR1B1 : ((statesR1B.drop 13).take 19).all (reject 8 1) = true := by decide +kernel
+abbrev statesR1U := statesR1.flatMap (kidsLU 783999022 0x7fffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR1U0 : ((statesR1U.drop 0).take 7).all (reject 8 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR1 : statesR1.all (reject 9 1) = true := by
+  apply splitSearch (depth := 6) [13, 19] [7]
+  · decide +kernel
+  · exact ⟨partR1B0, partR1B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR1U0, finishedPieces (by decide +kernel)⟩
+abbrev statesR2 := ((roots.drop 2).take 1)
+abbrev statesR2B := statesR2.flatMap (kidsLB 783999022 0x7fffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR2B0 : ((statesR2B.drop 0).take 18).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR2B1 : ((statesR2B.drop 18).take 9).all (reject 8 1) = true := by decide +kernel
+abbrev statesR2U := statesR2.flatMap (kidsLU 783999022 0x7fffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR2U0 : ((statesR2U.drop 0).take 6).all (reject 8 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR2 : statesR2.all (reject 9 1) = true := by
+  apply splitSearch (depth := 6) [18, 9] [6]
+  · decide +kernel
+  · exact ⟨partR2B0, partR2B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR2U0, finishedPieces (by decide +kernel)⟩
+abbrev statesR3 := ((roots.drop 3).take 1)
+abbrev statesR3B := statesR3.flatMap (kidsLB 783999022 0x7fffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR3B0 : ((statesR3B.drop 0).take 17).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR3B1 : ((statesR3B.drop 17).take 16).all (reject 8 1) = true := by decide +kernel
+abbrev statesR3U := statesR3.flatMap (kidsLU 783999022 0x7fffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR3U0 : ((statesR3U.drop 0).take 7).all (reject 8 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR3 : statesR3.all (reject 9 1) = true := by
+  apply splitSearch (depth := 6) [17, 16] [7]
+  · decide +kernel
+  · exact ⟨partR3B0, partR3B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR3U0, finishedPieces (by decide +kernel)⟩
+abbrev statesR4 := ((roots.drop 4).take 1)
+abbrev statesR4B := statesR4.flatMap (kidsLB 783999022 0x7fffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR4B0 : ((statesR4B.drop 0).take 15).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR4B1 : ((statesR4B.drop 15).take 20).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR4B2 : ((statesR4B.drop 35).take 12).all (reject 8 1) = true := by decide +kernel
+abbrev statesR4U := statesR4.flatMap (kidsLU 783999022 0x7fffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR4U0 : ((statesR4U.drop 0).take 7).all (reject 8 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR4 : statesR4.all (reject 9 1) = true := by
+  apply splitSearch (depth := 6) [15, 20, 12] [7]
+  · decide +kernel
+  · exact ⟨partR4B0, partR4B1, partR4B2, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR4U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 9 1) = true := all_of_pieces _ _ [1, 1, 1, 1, 1] ⟨partR0, partR1, partR2, partR3, partR4, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma restricted : localRefute available 783999022 9 1 := by
+  apply checkLocalSearch (target := 203964456) (ngoal := 580034566) (m60 := 0x7fffffffffffffff) (guard := 0x820820820820820820820820820820820)
+    (binit := 0x9659649248a28a38e49238a28e3924965) (lanes := cuts) (inpw := words)
+  · decide +kernel
+  · exact lowerBounds_valid lower
+  · change (initialStates words 0x7fffffffffffffff 0x820820820820820820820820820820820 0x9659649248a28a38e49238a28e3924965 9).all (reject 9 1) = true
+    rw [enumerated]
+    exact rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area4079
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot4079 : RootImpossible 13 4079 := root_from_cut (by decide +kernel) Area4079.restricted
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area4093
+def available : List ℕ := [60, 245760, 15728640, 1006632960, 68174084, 136348168, 272696336, 545392672]
+def cuts : List (ℕ × ℕ) := [(249660, 8), (15978300, 8), (1006882620, 8), (1022611200, 8), (1022365500, 8), (477218588, 8), (954437176, 8), (886263092, 8), (11717420, 7), (14913080, 7), (939757112, 7), (7456540, 7), (13847860, 7), (886050100, 7), (15732540, 7), (15978240, 7), (469878556, 7), (477218560, 7), (872631604, 7), (1006636860, 7), (477103900, 7), (340870420, 7), (116508, 6), (183084, 6), (216372, 6), (233016, 6), (872418612, 6), (7456512, 6), (13634868, 6), (7341852, 6), (11537196, 6), (469878528, 6), (477103872, 6), (5326100, 6), (340788500, 6), (340870400, 6), (409044480, 6), (5244180, 5), (5326080, 5), (6391296, 5), (9439524, 5), (340788480, 5), (402753024, 5), (2860, 5), (116480, 5)]
+def words : List W := [
+  packedInput 0x3c 0x3ffff 0xc06030180c06030180c0603 0x1001040041001040001040000040000000000000040040000000000000000040000 0x0,
+  packedInput 0x3c000 0x3ffff000000000 0xc06030180c06030180c06030 0x40041000040001001001041001000000001040000001040000000000001000000 0x0,
+  packedInput 0xf00000 0xffffc0000000000000 0x30180c06030180c06030180c0 0x1041000000000000000040000001041041000041001000000001000000000001001 0x0,
+  packedInput 0x3c000000 0x7ffffff000000000000000000 0x4020100804020100804020100 0x1040001041040000040001041040041041000000000041001040041000000000041 0x0,
+  packedInput 0x4104104 0x1ff0000001ff007fc0000 0x1048241209048241209048241 0x1000040001000000000000000040000000000000000000001040001000000000 0x0,
+  packedInput 0x8208208 0x3fe00007fc0000ff80001ff 0x402010080402010080402010 0x41001040041040000001001001000040001000000041000000040000000000 0x0,
+  packedInput 0x10410410 0x7fc0000ff803fe00000000000 0x180c06030180c06030180c06 0x40001000000000000001000000000040000000000000000000001000000000000 0x0,
+  packedInput 0x20820820 0x3fe00 0x6a351a8d46a351a8d46a351a8 0x1001040041041041041040040040000001041000041000000040000000040000000 0x0]
+def roots : List St := rootsFromMasks words 0x259659659659649249249249249249249248e38e38e38e38e38e38e38a28a28a28a2 [127, 191, 223, 239, 255]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 1022611260 476136232 546475028 0x7ffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 k nu s.ls s.pz s.ws
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerated : initialStates words 0x7ffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 0x259659659659649249249249249249249248e38e38e38e38e38e38e38a28a28a28a2 10 = roots := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds40 : lowerBounds available 1 (cuts.drop 40) := checkedFront 5 (by decide +kernel) True.intro
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds35 : lowerBounds available 1 (cuts.drop 35) := checkedFront 5 (by decide +kernel) bounds40
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds30 : lowerBounds available 1 (cuts.drop 30) := checkedFront 5 (by decide +kernel) bounds35
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds25 : lowerBounds available 1 (cuts.drop 25) := checkedFront 5 (by decide +kernel) bounds30
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds20 : lowerBounds available 1 (cuts.drop 20) := checkedFront 5 (by decide +kernel) bounds25
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds15 : lowerBounds available 1 (cuts.drop 15) := checkedFront 5 (by decide +kernel) bounds20
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := checkedFront 5 (by decide +kernel) bounds15
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := checkedFront 5 (by decide +kernel) bounds10
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := checkedFront 5 (by decide +kernel) bounds5
+abbrev statesR0 := ((roots.drop 0).take 1)
+abbrev statesR0B := statesR0.flatMap (kidsLB 1022611260 0x7ffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B0 : ((statesR0B.drop 0).take 14).all (reject 9 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B1 : ((statesR0B.drop 14).take 14).all (reject 9 1) = true := by decide +kernel
+abbrev statesR0U := statesR0.flatMap (kidsLU 1022611260 0x7ffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0U0 : ((statesR0U.drop 0).take 5).all (reject 9 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : statesR0.all (reject 10 1) = true := by
+  apply splitSearch (depth := 7) [14, 14] [5]
+  · decide +kernel
+  · exact ⟨partR0B0, partR0B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0U0, finishedPieces (by decide +kernel)⟩
+abbrev statesR1 := ((roots.drop 1).take 1)
+abbrev statesR1B := statesR1.flatMap (kidsLB 1022611260 0x7ffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR1B0 : ((statesR1B.drop 0).take 14).all (reject 9 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR1B1 : ((statesR1B.drop 14).take 14).all (reject 9 1) = true := by decide +kernel
+abbrev statesR1U := statesR1.flatMap (kidsLU 1022611260 0x7ffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR1U0 : ((statesR1U.drop 0).take 5).all (reject 9 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR1 : statesR1.all (reject 10 1) = true := by
+  apply splitSearch (depth := 7) [14, 14] [5]
+  · decide +kernel
+  · exact ⟨partR1B0, partR1B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR1U0, finishedPieces (by decide +kernel)⟩
+abbrev statesR2 := ((roots.drop 2).take 1)
+abbrev statesR2B := statesR2.flatMap (kidsLB 1022611260 0x7ffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR2B0 : ((statesR2B.drop 0).take 26).all (reject 9 1) = true := by decide +kernel
+abbrev statesR2U := statesR2.flatMap (kidsLU 1022611260 0x7ffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR2U0 : ((statesR2U.drop 0).take 5).all (reject 9 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR2 : statesR2.all (reject 10 1) = true := by
+  apply splitSearch (depth := 7) [26] [5]
+  · decide +kernel
+  · exact ⟨partR2B0, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR2U0, finishedPieces (by decide +kernel)⟩
+abbrev statesR3 := ((roots.drop 3).take 1)
+abbrev statesR3B := statesR3.flatMap (kidsLB 1022611260 0x7ffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR3B0 : ((statesR3B.drop 0).take 26).all (reject 9 1) = true := by decide +kernel
+abbrev statesR3U := statesR3.flatMap (kidsLU 1022611260 0x7ffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR3U0 : ((statesR3U.drop 0).take 5).all (reject 9 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR3 : statesR3.all (reject 10 1) = true := by
+  apply splitSearch (depth := 7) [26] [5]
+  · decide +kernel
+  · exact ⟨partR3B0, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR3U0, finishedPieces (by decide +kernel)⟩
+abbrev statesR4 := ((roots.drop 4).take 1)
+abbrev statesR4B := statesR4.flatMap (kidsLB 1022611260 0x7ffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR4B0 : ((statesR4B.drop 0).take 14).all (reject 9 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR4B1 : ((statesR4B.drop 14).take 10).all (reject 9 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR4B2 : ((statesR4B.drop 24).take 20).all (reject 9 1) = true := by decide +kernel
+abbrev statesR4U := statesR4.flatMap (kidsLU 1022611260 0x7ffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 9)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR4U0 : ((statesR4U.drop 0).take 6).all (reject 9 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR4 : statesR4.all (reject 10 1) = true := by
+  apply splitSearch (depth := 7) [14, 10, 20] [6]
+  · decide +kernel
+  · exact ⟨partR4B0, partR4B1, partR4B2, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR4U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 10 1) = true := all_of_pieces _ _ [1, 1, 1, 1, 1] ⟨partR0, partR1, partR2, partR3, partR4, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma restricted : localRefute available 1022611260 10 1 := by
+  apply checkLocalSearch (target := 476136232) (ngoal := 546475028) (m60 := 0x7ffffffffffffffffffffffff) (guard := 0x20820820820820820820820820820820820820820820820820820820820820820820)
+    (binit := 0x259659659659649249249249249249249248e38e38e38e38e38e38e38a28a28a28a2) (lanes := cuts) (inpw := words)
+  · decide +kernel
+  · exact lowerBounds_valid lower
+  · change (initialStates words 0x7ffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820820820820820820 0x259659659659649249249249249249249248e38e38e38e38e38e38e38a28a28a28a2 10).all (reject 10 1) = true
+    rw [enumerated]
+    exact rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area4093
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot4093 : RootImpossible 13 4093 := root_from_cut (by decide +kernel) Area4093.restricted
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area4095
+def available : List ℕ := [60, 3840, 245760, 15728640, 1065220, 2130440, 4260880, 8521760]
+def cuts : List (ℕ × ℕ) := [(116508, 6), (183084, 6), (7454748, 6), (14909496, 6), (7456512, 6), (216372, 6), (233016, 6), (11714604, 6), (13844532, 6), (249660, 8), (11717420, 7), (14913080, 7), (15974460, 8), (7456540, 7), (13847860, 7), (15978240, 7), (15732540, 6), (13634868, 5), (2860, 4), (49932, 4), (116480, 4), (3195648, 4)]
+def words : List W := [
+  packedInput 0x3c 0xffff 0x303030303030303 0x41000000040000000000000001000000 0x0,
+  packedInput 0xf00 0xffff0000 0xc0c0c0c0c0c0c0c 0x1000001040000041000 0x0,
+  packedInput 0x3c000 0xffff00000000 0x3030303030303030 0x1041000000000000000000000000 0x0,
+  packedInput 0xf00000 0xffff000000000000 0xc0c0c0c0c0c0c0c0 0x1041000000000000040001040000041 0x0,
+  packedInput 0x104104 0xff00ff0000 0x4141414141414141 0x40000001000040000 0x0,
+  packedInput 0x208208 0xff0000ff0000ff 0x1010101010101010 0x40001000000001000040000000 0x0,
+  packedInput 0x410410 0xff00ff0000000000 0x606060606060606 0x40041000000000001000040000000040 0x0,
+  packedInput 0x820820 0xff00 0xa8a8a8a8a8a8a8a8 0x41040000000040000000000001001001 0x0]
+def roots : List St := rootsFromMasks words 0x9659659238a28a18a28638e38e38e38e3 [119, 123, 125, 126, 127, 183, 187, 189, 190, 191, 215, 219, 221, 222, 223, 231, 235, 237, 238, 239, 247, 251, 253, 254, 255]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 15978300 6374184 9604116 0xffffffffffffffff 0x820820820820820820820820820820820 k nu s.ls s.pz s.ws
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerated : initialStates words 0xffffffffffffffff 0x820820820820820820820820820820820 0x9659659238a28a18a28638e38e38e38e3 9 = roots := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds20 : lowerBounds available 1 (cuts.drop 20) := checkedFront 2 (by decide +kernel) True.intro
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds15 : lowerBounds available 1 (cuts.drop 15) := checkedFront 5 (by decide +kernel) bounds20
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := checkedFront 5 (by decide +kernel) bounds15
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := checkedFront 5 (by decide +kernel) bounds10
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := checkedFront 5 (by decide +kernel) bounds5
+abbrev statesR0 := ((roots.drop 0).take 1)
+abbrev statesR0B := statesR0.flatMap (kidsLB 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B0 : ((statesR0B.drop 0).take 18).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B1 : ((statesR0B.drop 18).take 9).all (reject 8 1) = true := by decide +kernel
+abbrev statesR0U := statesR0.flatMap (kidsLU 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0U0 : ((statesR0U.drop 0).take 6).all (reject 8 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : statesR0.all (reject 9 1) = true := by
+  apply splitSearch (depth := 6) [18, 9] [6]
+  · decide +kernel
+  · exact ⟨partR0B0, partR0B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR1 : ((roots.drop 1).take 1).all (reject 9 1) = true := by decide +kernel
+abbrev statesR2 := ((roots.drop 2).take 1)
+abbrev statesR2B := statesR2.flatMap (kidsLB 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR2B0 : ((statesR2B.drop 0).take 22).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR2B1 : ((statesR2B.drop 22).take 5).all (reject 8 1) = true := by decide +kernel
+abbrev statesR2U := statesR2.flatMap (kidsLU 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR2U0 : ((statesR2U.drop 0).take 6).all (reject 8 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR2 : statesR2.all (reject 9 1) = true := by
+  apply splitSearch (depth := 6) [22, 5] [6]
+  · decide +kernel
+  · exact ⟨partR2B0, partR2B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR2U0, finishedPieces (by decide +kernel)⟩
+abbrev statesR3 := ((roots.drop 3).take 1)
+abbrev statesR3B := statesR3.flatMap (kidsLB 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR3B0 : ((statesR3B.drop 0).take 20).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR3B1 : ((statesR3B.drop 20).take 1).all (reject 8 1) = true := by decide +kernel
+abbrev statesR3U := statesR3.flatMap (kidsLU 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR3U0 : ((statesR3U.drop 0).take 5).all (reject 8 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR3 : statesR3.all (reject 9 1) = true := by
+  apply splitSearch (depth := 6) [20, 1] [5]
+  · decide +kernel
+  · exact ⟨partR3B0, partR3B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR3U0, finishedPieces (by decide +kernel)⟩
+abbrev statesR4 := ((roots.drop 4).take 1)
+abbrev statesR4B := statesR4.flatMap (kidsLB 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR4B0 : ((statesR4B.drop 0).take 31).all (reject 8 1) = true := by decide +kernel
+abbrev statesR4U := statesR4.flatMap (kidsLU 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR4U0 : ((statesR4U.drop 0).take 5).all (reject 8 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR4 : statesR4.all (reject 9 1) = true := by
+  apply splitSearch (depth := 6) [31] [5]
+  · decide +kernel
+  · exact ⟨partR4B0, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR4U0, finishedPieces (by decide +kernel)⟩
+abbrev statesR5 := ((roots.drop 5).take 1)
+abbrev statesR5B := statesR5.flatMap (kidsLB 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR5B0 : ((statesR5B.drop 0).take 8).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR5B1 : ((statesR5B.drop 8).take 11).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR5B2 : ((statesR5B.drop 19).take 9).all (reject 8 1) = true := by decide +kernel
+abbrev statesR5U := statesR5.flatMap (kidsLU 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR5U0 : ((statesR5U.drop 0).take 6).all (reject 8 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR5 : statesR5.all (reject 9 1) = true := by
+  apply splitSearch (depth := 6) [8, 11, 9] [6]
+  · decide +kernel
+  · exact ⟨partR5B0, partR5B1, partR5B2, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR5U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR6 : ((roots.drop 6).take 1).all (reject 9 1) = true := by decide +kernel
+abbrev statesR7 := ((roots.drop 7).take 1)
+abbrev statesR7B := statesR7.flatMap (kidsLB 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR7B0 : ((statesR7B.drop 0).take 14).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR7B1 : ((statesR7B.drop 14).take 14).all (reject 8 1) = true := by decide +kernel
+abbrev statesR7U := statesR7.flatMap (kidsLU 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR7U0 : ((statesR7U.drop 0).take 6).all (reject 8 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR7 : statesR7.all (reject 9 1) = true := by
+  apply splitSearch (depth := 6) [14, 14] [6]
+  · decide +kernel
+  · exact ⟨partR7B0, partR7B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR7U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR8 : ((roots.drop 8).take 1).all (reject 9 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR9 : ((roots.drop 9).take 1).all (reject 9 1) = true := by decide +kernel
+abbrev statesR10 := ((roots.drop 10).take 1)
+abbrev statesR10B := statesR10.flatMap (kidsLB 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR10B0 : ((statesR10B.drop 0).take 23).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR10B1 : ((statesR10B.drop 23).take 3).all (reject 8 1) = true := by decide +kernel
+abbrev statesR10U := statesR10.flatMap (kidsLU 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR10U0 : ((statesR10U.drop 0).take 6).all (reject 8 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR10 : statesR10.all (reject 9 1) = true := by
+  apply splitSearch (depth := 6) [23, 3] [6]
+  · decide +kernel
+  · exact ⟨partR10B0, partR10B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR10U0, finishedPieces (by decide +kernel)⟩
+abbrev statesR11 := ((roots.drop 11).take 1)
+abbrev statesR11B := statesR11.flatMap (kidsLB 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR11B0 : ((statesR11B.drop 0).take 20).all (reject 8 1) = true := by decide +kernel
+abbrev statesR11U := statesR11.flatMap (kidsLU 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR11U0 : ((statesR11U.drop 0).take 4).all (reject 8 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR11 : statesR11.all (reject 9 1) = true := by
+  apply splitSearch (depth := 6) [20] [4]
+  · decide +kernel
+  · exact ⟨partR11B0, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR11U0, finishedPieces (by decide +kernel)⟩
+abbrev statesR12 := ((roots.drop 12).take 1)
+abbrev statesR12B := statesR12.flatMap (kidsLB 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR12B0 : ((statesR12B.drop 0).take 24).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR12B1 : ((statesR12B.drop 24).take 2).all (reject 8 1) = true := by decide +kernel
+abbrev statesR12U := statesR12.flatMap (kidsLU 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR12U0 : ((statesR12U.drop 0).take 6).all (reject 8 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR12 : statesR12.all (reject 9 1) = true := by
+  apply splitSearch (depth := 6) [24, 2] [6]
+  · decide +kernel
+  · exact ⟨partR12B0, partR12B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR12U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR13 : ((roots.drop 13).take 1).all (reject 9 1) = true := by decide +kernel
+abbrev statesR14 := ((roots.drop 14).take 1)
+abbrev statesR14B := statesR14.flatMap (kidsLB 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR14B0 : ((statesR14B.drop 0).take 31).all (reject 8 1) = true := by decide +kernel
+abbrev statesR14U := statesR14.flatMap (kidsLU 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR14U0 : ((statesR14U.drop 0).take 5).all (reject 8 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR14 : statesR14.all (reject 9 1) = true := by
+  apply splitSearch (depth := 6) [31] [5]
+  · decide +kernel
+  · exact ⟨partR14B0, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR14U0, finishedPieces (by decide +kernel)⟩
+abbrev statesR15 := ((roots.drop 15).take 1)
+abbrev statesR15B := statesR15.flatMap (kidsLB 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR15B0 : ((statesR15B.drop 0).take 11).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR15B1 : ((statesR15B.drop 11).take 17).all (reject 8 1) = true := by decide +kernel
+abbrev statesR15U := statesR15.flatMap (kidsLU 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR15U0 : ((statesR15U.drop 0).take 6).all (reject 8 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR15 : statesR15.all (reject 9 1) = true := by
+  apply splitSearch (depth := 6) [11, 17] [6]
+  · decide +kernel
+  · exact ⟨partR15B0, partR15B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR15U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR16 : ((roots.drop 16).take 1).all (reject 9 1) = true := by decide +kernel
+abbrev statesR17 := ((roots.drop 17).take 1)
+abbrev statesR17B := statesR17.flatMap (kidsLB 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR17B0 : ((statesR17B.drop 0).take 8).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR17B1 : ((statesR17B.drop 8).take 20).all (reject 8 1) = true := by decide +kernel
+abbrev statesR17U := statesR17.flatMap (kidsLU 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR17U0 : ((statesR17U.drop 0).take 6).all (reject 8 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR17 : statesR17.all (reject 9 1) = true := by
+  apply splitSearch (depth := 6) [8, 20] [6]
+  · decide +kernel
+  · exact ⟨partR17B0, partR17B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR17U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR18 : ((roots.drop 18).take 1).all (reject 9 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR19 : ((roots.drop 19).take 1).all (reject 9 1) = true := by decide +kernel
+abbrev statesR20 := ((roots.drop 20).take 1)
+abbrev statesR20B := statesR20.flatMap (kidsLB 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR20B0 : ((statesR20B.drop 0).take 20).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR20B1 : ((statesR20B.drop 20).take 20).all (reject 8 1) = true := by decide +kernel
+abbrev statesR20U := statesR20.flatMap (kidsLU 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR20U0 : ((statesR20U.drop 0).take 6).all (reject 8 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR20 : statesR20.all (reject 9 1) = true := by
+  apply splitSearch (depth := 6) [20, 20] [6]
+  · decide +kernel
+  · exact ⟨partR20B0, partR20B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR20U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR21 : ((roots.drop 21).take 1).all (reject 9 1) = true := by decide +kernel
+abbrev statesR22 := ((roots.drop 22).take 1)
+abbrev statesR22B := statesR22.flatMap (kidsLB 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR22B0 : ((statesR22B.drop 0).take 21).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR22B1 : ((statesR22B.drop 21).take 19).all (reject 8 1) = true := by decide +kernel
+abbrev statesR22U := statesR22.flatMap (kidsLU 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR22U0 : ((statesR22U.drop 0).take 6).all (reject 8 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR22 : statesR22.all (reject 9 1) = true := by
+  apply splitSearch (depth := 6) [21, 19] [6]
+  · decide +kernel
+  · exact ⟨partR22B0, partR22B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR22U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR23 : ((roots.drop 23).take 1).all (reject 9 1) = true := by decide +kernel
+abbrev statesR24 := ((roots.drop 24).take 1)
+abbrev statesR24B := statesR24.flatMap (kidsLB 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR24B0 : ((statesR24B.drop 0).take 4).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR24B1 : ((statesR24B.drop 4).take 10).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR24B2 : ((statesR24B.drop 14).take 15).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR24B3 : ((statesR24B.drop 29).take 8).all (reject 8 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR24B4 : ((statesR24B.drop 37).take 28).all (reject 8 1) = true := by decide +kernel
+abbrev statesR24U := statesR24.flatMap (kidsLU 15978300 0xffffffffffffffff 0x820820820820820820820820820820820 8)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR24U0 : ((statesR24U.drop 0).take 7).all (reject 8 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR24 : statesR24.all (reject 9 1) = true := by
+  apply splitSearch (depth := 6) [4, 10, 15, 8, 28] [7]
+  · decide +kernel
+  · exact ⟨partR24B0, partR24B1, partR24B2, partR24B3, partR24B4, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR24U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 9 1) = true := all_of_pieces _ _ [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] ⟨partR0, partR1, partR2, partR3, partR4, partR5, partR6, partR7, partR8, partR9, partR10, partR11, partR12, partR13, partR14, partR15, partR16, partR17, partR18, partR19, partR20, partR21, partR22, partR23, partR24, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma restricted : localRefute available 15978300 9 1 := by
+  apply checkLocalSearch (target := 6374184) (ngoal := 9604116) (m60 := 0xffffffffffffffff) (guard := 0x820820820820820820820820820820820)
+    (binit := 0x9659659238a28a18a28638e38e38e38e3) (lanes := cuts) (inpw := words)
+  · decide +kernel
+  · exact lowerBounds_valid lower
+  · change (initialStates words 0xffffffffffffffff 0x820820820820820820820820820820820 0x9659659238a28a18a28638e38e38e38e3 9).all (reject 9 1) = true
+    rw [enumerated]
+    exact rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area4095
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma closedRoot4095 : RootImpossible 13 4095 := root_from_cut (by decide +kernel) Area4095.restricted
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
+
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+theorem prove_submat {M target ngoal m60 guard binit K nu : ℕ} {lanes : List (ℕ × ℕ)} {inpw : List W}
+    (hchk : checkNode M target ngoal m60 guard binit K lanes inpw = true)
+    (hL : ∀ p ∈ lanes, SubRefute p.1 (p.2 - 1) nu)
+    (hRoots : (((enumerateSublists inpw).filter (okRoot m60 guard binit K)).map (fun l => (⟨0, Nat.sub binit (sumC l), l⟩ : St))).all
+      (fun s => !noptF M target ngoal m60 guard K nu s.ls s.pz s.ws) = true) :
+    SubRefute M K nu :=
+  checkLocalSearch (raw := INP_ALL) hchk hL hRoots
 
 def swapCells (p q w : ℕ) : ℕ :=
   if w.testBit p = w.testBit q then w else (w ^^^ (2 ^ p)) ^^^ (2 ^ q)
@@ -4831,171 +7391,179 @@ lemma transfer_subRefute {A B k nu : ℕ} (π : List (ℕ × ℕ))
   rw [hm, ht] at moved
   exact h (build_subset moved hi)
 
+
 def lanes_0 : List (ℕ × ℕ) := []
+
 def inpw_0 : List W := mkInpw 116508 82696 lanes_0
+
 abbrev fn_0 (k nu : ℕ) (s : St) : Bool := !noptF 116508 82696 33812 1048575 0 k nu s.ls s.pz s.ws
+
 abbrev rs_0 : List St := ((enumerateSublists inpw_0).filter (okRoot 1048575 0 0 5)).map (fun l => ⟨0, Nat.sub 0 (sumC l), l⟩)
+
 abbrev listedRoots_0 : List St := rootsFromMasks inpw_0 0 [27, 29, 30, 43, 45, 46, 51, 53, 54, 63]
 
 def lanes_2 : List (ℕ × ℕ) := []
+
 def inpw_2 : List W := mkInpw 216372 82208 lanes_2
+
 abbrev fn_2 (k nu : ℕ) (s : St) : Bool := !noptF 216372 82208 134164 1048575 0 k nu s.ls s.pz s.ws
+
 abbrev rs_2 : List St := ((enumerateSublists inpw_2).filter (okRoot 1048575 0 0 5)).map (fun l => ⟨0, Nat.sub 0 (sumC l), l⟩)
+
 abbrev listedRoots_2 : List St := rootsFromMasks inpw_2 0 [27, 29, 30, 43, 45, 46, 51, 53, 54, 63]
 
 def lanes_5 : List (ℕ × ℕ) := []
+
 def inpw_5 : List W := mkInpw 7456512 6374144 lanes_5
+
 abbrev fn_5 (k nu : ℕ) (s : St) : Bool := !noptF 7456512 6374144 1082368 262143 0 k nu s.ls s.pz s.ws
+
 abbrev rs_5 : List St := ((enumerateSublists inpw_5).filter (okRoot 262143 0 0 5)).map (fun l => ⟨0, Nat.sub 0 (sumC l), l⟩)
+
 abbrev listedRoots_5 : List St := rootsFromMasks inpw_5 0 [27, 29, 30, 43, 45, 46, 51, 53, 54, 63]
 
 def lanes_10 : List (ℕ × ℕ) := []
+
 def inpw_10 : List W := mkInpw 647495718 67633184 lanes_10
+
 abbrev fn_10 (k nu : ℕ) (s : St) : Bool := !noptF 647495718 67633184 579862534 262143 0 k nu s.ls s.pz s.ws
+
 abbrev rs_10 : List St := ((enumerateSublists inpw_10).filter (okRoot 262143 0 0 4)).map (fun l => ⟨0, Nat.sub 0 (sumC l), l⟩)
+
 abbrev listedRoots_10 : List St := rootsFromMasks inpw_10 0 []
 
 def lanes_15 : List (ℕ × ℕ) := []
+
 def inpw_15 : List W := mkInpw 47244643116 808 lanes_15
+
 abbrev fn_15 (k nu : ℕ) (s : St) : Bool := !noptF 47244643116 808 47244642308 1048575 0 k nu s.ls s.pz s.ws
+
 abbrev rs_15 : List St := ((enumerateSublists inpw_15).filter (okRoot 1048575 0 0 4)).map (fun l => ⟨0, Nat.sub 0 (sumC l), l⟩)
+
 abbrev listedRoots_15 : List St := rootsFromMasks inpw_15 0 [43, 59]
 
 def lanes_16 : List (ℕ × ℕ) := [(0x2cb2c, 6)]
+
 def inpw_16 : List W := mkInpw 249660 82728 lanes_16
+
 abbrev fn_16 (k nu : ℕ) (s : St) : Bool := !noptF 249660 82728 166932 68719476735 32 k nu s.ls s.pz s.ws
+
 abbrev rs_16 : List St := ((enumerateSublists inpw_16).filter (okRoot 68719476735 32 33 7)).map (fun l => ⟨0, Nat.sub 33 (sumC l), l⟩)
+
 abbrev listedRoots_16 : List St := rootsFromMasks inpw_16 33 [59, 61, 62, 63, 91, 93, 94, 95, 107, 109, 110, 111, 115, 117, 118, 119, 123, 125, 126, 127]
 
 def lanes_17 : List (ℕ × ℕ) := [(0x38e380, 6)]
+
 def inpw_17 : List W := mkInpw 3728270 2638600 lanes_17
+
 abbrev fn_17 (k nu : ℕ) (s : St) : Bool := !noptF 3728270 2638600 1089670 68719476735 32 k nu s.ls s.pz s.ws
+
 abbrev rs_17 : List St := ((enumerateSublists inpw_17).filter (okRoot 68719476735 32 32 6)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
+
 abbrev listedRoots_17 : List St := rootsFromMasks inpw_17 32 [62, 94, 110]
 
 def lanes_18 : List (ℕ × ℕ) := [(0x1c71c, 6)]
+
 def inpw_18 : List W := mkInpw 7456540 6374152 lanes_18
+
 abbrev fn_18 (k nu : ℕ) (s : St) : Bool := !noptF 7456540 6374152 1082388 34359738367 32 k nu s.ls s.pz s.ws
+
 abbrev rs_18 : List St := ((enumerateSublists inpw_18).filter (okRoot 34359738367 32 32 6)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
+
 abbrev listedRoots_18 : List St := rootsFromMasks inpw_18 32 [55, 87, 103]
 
-def lanes_21 : List (ℕ × ℕ) := [(0x34d34, 6)]
-def inpw_21 : List W := mkInpw 13847860 4276512 lanes_21
-abbrev fn_21 (k nu : ℕ) (s : St) : Bool := !noptF 13847860 4276512 9571348 34359738367 32 k nu s.ls s.pz s.ws
-abbrev rs_21 : List St := ((enumerateSublists inpw_21).filter (okRoot 34359738367 32 32 6)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
-abbrev listedRoots_21 : List St := rootsFromMasks inpw_21 32 [55, 87, 103]
-
 def lanes_22 : List (ℕ × ℕ) := [(0xd34034, 6)]
+
 def inpw_22 : List W := mkInpw 14110773 4542497 lanes_22
+
 abbrev fn_22 (k nu : ℕ) (s : St) : Bool := !noptF 14110773 4542497 9568276 34359738367 32 k nu s.ls s.pz s.ws
+
 abbrev rs_22 : List St := ((enumerateSublists inpw_22).filter (okRoot 34359738367 32 32 6)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
+
 abbrev listedRoots_22 : List St := rootsFromMasks inpw_22 32 [115, 117, 118, 119]
 
-def lanes_25 : List (ℕ × ℕ) := [(0x71c700, 6)]
-def inpw_25 : List W := mkInpw 15978240 6374144 lanes_25
-abbrev fn_25 (k nu : ℕ) (s : St) : Bool := !noptF 15978240 6374144 9604096 68719476735 32 k nu s.ls s.pz s.ws
-abbrev rs_25 : List St := ((enumerateSublists inpw_25).filter (okRoot 68719476735 32 32 6)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
-abbrev listedRoots_25 : List St := rootsFromMasks inpw_25 32 [59, 61, 62, 63]
-
 def lanes_27 : List (ℕ × ℕ) := [(0x1c71c, 6)]
+
 def inpw_27 : List W := mkInpw 469878556 469844744 lanes_27
+
 abbrev fn_27 (k nu : ℕ) (s : St) : Bool := !noptF 469878556 469844744 33812 4294967295 32 k nu s.ls s.pz s.ws
+
 abbrev rs_27 : List St := ((enumerateSublists inpw_27).filter (okRoot 4294967295 32 32 6)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
+
 abbrev listedRoots_27 : List St := rootsFromMasks inpw_27 32 [55, 87, 103, 119]
 
 def lanes_31 : List (ℕ × ℕ) := [(0x26980026, 5)]
+
 def inpw_31 : List W := mkInpw 783810606 203948072 lanes_31
+
 abbrev fn_31 (k nu : ℕ) (s : St) : Bool := !noptF 783810606 203948072 579862534 68719476735 32 k nu s.ls s.pz s.ws
+
 abbrev rs_31 : List St := ((enumerateSublists inpw_31).filter (okRoot 68719476735 32 32 5)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
+
 abbrev listedRoots_31 : List St := rootsFromMasks inpw_31 32 []
 
 def lanes_35 : List (ℕ × ℕ) := [(0x2c02c02c, 6)]
+
 def inpw_35 : List W := mkInpw 1006878780 469844008 lanes_35
+
 abbrev fn_35 (k nu : ℕ) (s : St) : Bool := !noptF 1006878780 469844008 537034772 34359738367 32 k nu s.ls s.pz s.ws
+
 abbrev rs_35 : List St := ((enumerateSublists inpw_35).filter (okRoot 34359738367 32 32 6)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
+
 abbrev listedRoots_35 : List St := rootsFromMasks inpw_35 32 [83, 85, 86, 87, 91, 93, 94]
 
 def lanes_37 : List (ℕ × ℕ) := [(0xb00000b2c, 5)]
+
 def inpw_37 : List W := mkInpw 47256177452 2097960 lanes_37
+
 abbrev fn_37 (k nu : ℕ) (s : St) : Bool := !noptF 47256177452 2097960 47254079492 34359738367 32 k nu s.ls s.pz s.ws
+
 abbrev rs_37 : List St := ((enumerateSublists inpw_37).filter (okRoot 34359738367 32 32 5)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
+
 abbrev listedRoots_37 : List St := rootsFromMasks inpw_37 32 [91]
 
-def lanes_38 : List (ℕ × ℕ) := [(0x3cf3c, 8)]
-def inpw_38 : List W := mkInpw 253821 86889 lanes_38
-abbrev fn_38 (k nu : ℕ) (s : St) : Bool := !noptF 253821 86889 166932 0x3fffffffffffff 32 k nu s.ls s.pz s.ws
-abbrev rs_38 : List St := ((enumerateSublists inpw_38).filter (okRoot 0x3fffffffffffff 32 32 8)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
-abbrev listedRoots_38 : List St := rootsFromMasks inpw_38 32 [243, 245, 246, 247]
-
-def lanes_40 : List (ℕ × ℕ) := [(0x71c71c, 7)]
-def inpw_40 : List W := mkInpw 477218588 476136200 lanes_40
-abbrev fn_40 (k nu : ℕ) (s : St) : Bool := !noptF 477218588 476136200 1082388 0x3ffffffffffff 32 k nu s.ls s.pz s.ws
-abbrev rs_40 : List St := ((enumerateSublists inpw_40).filter (okRoot 0x3ffffffffffff 32 32 7)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
-abbrev listedRoots_40 : List St := rootsFromMasks inpw_40 32 [111, 175, 207, 239]
-
-def lanes_41 : List (ℕ × ℕ) := [(0xd34d34, 7)]
-def inpw_41 : List W := mkInpw 886263092 339820832 lanes_41
-abbrev fn_41 (k nu : ℕ) (s : St) : Bool := !noptF 886263092 339820832 546442260 0xffffffffffffff 32 k nu s.ls s.pz s.ws
-abbrev rs_41 : List St := ((enumerateSublists inpw_41).filter (okRoot 0xffffffffffffff 32 32 7)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
-abbrev listedRoots_41 : List St := rootsFromMasks inpw_41 32 [107, 111, 171, 175, 203, 207, 235]
-
-def lanes_42 : List (ℕ × ℕ) := [(0x3c03c03c, 7)]
-def inpw_42 : List W := mkInpw 1040441406 469844008 lanes_42
-abbrev fn_42 (k nu : ℕ) (s : St) : Bool := !noptF 1040441406 469844008 570597398 0xffffffffffffff 32 k nu s.ls s.pz s.ws
-abbrev rs_42 : List St := ((enumerateSublists inpw_42).filter (okRoot 0xffffffffffffff 32 32 7)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
-abbrev listedRoots_42 : List St := rootsFromMasks inpw_42 32 [243, 245, 246, 247]
-
-def lanes_44 : List (ℕ × ℕ) := [(0x71c71c, 7)]
-def inpw_44 : List W := mkInpw 30072227612 6374152 lanes_44
-abbrev fn_44 (k nu : ℕ) (s : St) : Bool := !noptF 30072227612 6374152 30065853460 0xffffffffffffff 32 k nu s.ls s.pz s.ws
-abbrev rs_44 : List St := ((enumerateSublists inpw_44).filter (okRoot 0xffffffffffffff 32 32 7)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
-abbrev listedRoots_44 : List St := rootsFromMasks inpw_44 32 [111, 175, 207, 239]
-
 def lanes_45 : List (ℕ × ℕ) := [(0x1c01c71c, 7)]
+
 def inpw_45 : List W := mkInpw 30534649628 469844744 lanes_45
+
 abbrev fn_45 (k nu : ℕ) (s : St) : Bool := !noptF 30534649628 469844744 30064804884 0xffffffffffffff 32 k nu s.ls s.pz s.ws
+
 abbrev rs_45 : List St := ((enumerateSublists inpw_45).filter (okRoot 0xffffffffffffff 32 32 7)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
+
 abbrev listedRoots_45 : List St := rootsFromMasks inpw_45 32 [111, 175, 207, 239]
 
 def lanes_47 : List (ℕ × ℕ) := [(0x2cb2c02c, 7)]
+
 def inpw_47 : List W := mkInpw 47994552364 203440168 lanes_47
+
 abbrev fn_47 (k nu : ℕ) (s : St) : Bool := !noptF 47994552364 203440168 47791112196 0x3fffffffffffff 32 k nu s.ls s.pz s.ws
+
 abbrev rs_47 : List St := ((enumerateSublists inpw_47).filter (okRoot 0x3fffffffffffff 32 32 7)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
+
 abbrev listedRoots_47 : List St := rootsFromMasks inpw_47 32 [111, 175, 207, 239]
 
-def lanes_49 : List (ℕ × ℕ) := [(0x71c71c, 7)]
-def inpw_49 : List W := mkInpw 7722845 6640457 lanes_49
-abbrev fn_49 (k nu : ℕ) (s : St) : Bool := !noptF 7722845 6640457 1082388 0x7fffffffffffff 32 k nu s.ls s.pz s.ws
-abbrev rs_49 : List St := ((enumerateSublists inpw_49).filter (okRoot 0x7fffffffffffff 32 32 7)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
-abbrev listedRoots_49 : List St := rootsFromMasks inpw_49 32 [231, 235, 237, 238, 239]
-
-def lanes_52 : List (ℕ × ℕ) := [(0xf3c03c, 8), (0x3cf3c, 8), (0xb2cb2c, 7), (0xe38e38, 7), (0x71c71c, 7), (0xd34d34, 7), (0xf3cf00, 7), (0x71c700, 6), (0xd34034, 6), (0x71c01c, 6), (0x34d34, 6), (0x1c71c, 6), (0xe38038, 6), (0x2cb2c, 6)]
-def inpw_52 : List W :=
-  [packedInput 60 65535 0x303030303030303 4466765987840 0,
-   packedInput 3840 4294901760 0xc0c0c0c0c0c0c0c 0x1000041000000000001 0,
-   packedInput 245760 0xffff00000000 0x3030303030303030 0 0,
-   packedInput 15728640 0xffff000000000000 0xc0c0c0c0c0c0c0c0 0x40041000000000000040 0,
-   packedInput 1065220 1095233372160 0x4141414141414141 0x1000000000000040000 0,
-   packedInput 2130440 0xff0000ff0000ff 0x1010101010101010 0x1001000040000000 0,
-   packedInput 4260880 0xff00ff0000000000 0x606060606060606 0x40000000000000001000 0,
-   packedInput 8521760 65280 0xa8a8a8a8a8a8a8a8 0x40040040001000000 0]
-abbrev fn_52 (k nu : ℕ) (s : St) : Bool := !noptF 15978300 6374184 9604116 0xffffffffffffffff 0x820820820820820820820 k nu s.ls s.pz s.ws
-abbrev rs_52 : List St := ((enumerateSublists inpw_52).filter (okRoot 0xffffffffffffffff 0x820820820820820820820 0x8e38e38e38e28a28a2861 9)).map (fun l => ⟨0, Nat.sub 0x8e38e38e38e28a28a2861 (sumC l), l⟩)
-abbrev listedRoots_52 : List St := rootsFromMasks inpw_52 0x8e38e38e38e28a28a2861 [119, 123, 125, 126, 127, 183, 187, 189, 190, 191, 215, 219, 221, 222, 223, 231, 235, 237, 238, 239, 247, 251, 253, 254, 255]
-
 def lanes_53 : List (ℕ × ℕ) := [(0x1c01c71c, 7)]
+
 def inpw_53 : List W := mkInpw 503441310 469844744 lanes_53
+
 abbrev fn_53 (k nu : ℕ) (s : St) : Bool := !noptF 503441310 469844744 33596566 0xffffffffffffffff 32 k nu s.ls s.pz s.ws
+
 abbrev rs_53 : List St := ((enumerateSublists inpw_53).filter (okRoot 0xffffffffffffffff 32 32 7)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
+
 abbrev listedRoots_53 : List St := rootsFromMasks inpw_53 32 [231, 235, 237, 238, 239]
 
 def lanes_54 : List (ℕ × ℕ) := [(0x79e780, 7), (0x1e780780, 7), (0xe38e000, 6), (0x16580580, 6), (0x71c700, 6), (0x38e380, 6)]
+
 def inpw_54 : List W := mkInpw 511305600 476660480 lanes_54
+
 abbrev fn_54 (k nu : ℕ) (s : St) : Bool := !noptF 511305600 476660480 34645120 0xfffffffffffffff 34905131040 k nu s.ls s.pz s.ws
+
 abbrev rs_54 : List St := ((enumerateSublists inpw_54).filter (okRoot 0xfffffffffffffff 34905131040 37086701665 8)).map (fun l => ⟨0, Nat.sub 37086701665 (sumC l), l⟩)
+
 abbrev listedRoots_54 : List St := rootsFromMasks inpw_54 37086701665 [119, 123, 125, 126, 127, 183, 187, 189, 190, 191, 215, 219, 221, 222, 223, 231, 235, 237, 238, 239, 247, 251, 253, 254, 255]
 
 def lanes_55 : List (ℕ × ℕ) := [(0x2cb2c02c, 7), (0xe38e00e, 7), (0xe38e000, 6), (0x2c02c02c, 6), (0x2eb8002e, 6), (0x26980026, 5)]
+
 def inpw_55 : List W :=
   [packedInput 46 262143 0xc06030180c0603 4096 0,
    packedInput 188416 133955584 0x70381c0e070381c 1090519040 0,
@@ -5005,583 +7573,55 @@ def inpw_55 : List W :=
    packedInput 68173828 0x3fe00007fc0000 0x884422110884422 0 0,
    packedInput 136347656 0x7fc01ff0000001ff 0x201008040201008 1073741824 0,
    packedInput 545390624 261632 0x542a150a8542a150 4160 0]
+
 abbrev fn_55 (k nu : ℕ) (s : St) : Bool := !noptF 783999022 203964456 580034566 0x7fffffffffffffff 34905131040 k nu s.ls s.pz s.ws
+
 abbrev rs_55 : List St := ((enumerateSublists inpw_55).filter (okRoot 0x7fffffffffffffff 34905131040 38160443489 8)).map (fun l => ⟨0, Nat.sub 38160443489 (sumC l), l⟩)
+
 abbrev listedRoots_55 : List St := rootsFromMasks inpw_55 38160443489 [119, 123, 125, 126, 127, 183, 187, 189, 190, 191, 215, 219, 221, 222, 223, 231, 235, 237, 238, 239, 247, 251, 253, 254, 255]
 
-def lanes_56 : List (ℕ × ℕ) := [(0x36d80036, 7), (0x16580580, 6), (0x34d00d34, 7), (0x34000d34, 6), (0x32c80032, 6), (0x34d00034, 6), (0x26980026, 5)]
-def inpw_56 : List W := mkInpw 920128950 340263200 lanes_56
-abbrev fn_56 (k nu : ℕ) (s : St) : Bool := !noptF 920128950 340263200 579865750 0xfffffffffffffff 2233928386592 k nu s.ls s.pz s.ws
-abbrev rs_56 : List St := ((enumerateSublists inpw_56).filter (okRoot 0xfffffffffffffff 2233928386592 2442268383393 8)).map (fun l => ⟨0, Nat.sub 2442268383393 (sumC l), l⟩)
-abbrev listedRoots_56 : List St := rootsFromMasks inpw_56 2442268383393 [119, 123, 125, 126, 127, 183, 187, 189, 190, 191, 215, 219, 221, 222, 223, 231, 235, 237, 238, 239, 247, 251, 253, 254, 255]
-
 def lanes_57 : List (ℕ × ℕ) := [(0x3cf3c, 8)]
+
 def inpw_57 : List W := mkInpw 1006882620 469844776 lanes_57
+
 abbrev fn_57 (k nu : ℕ) (s : St) : Bool := !noptF 1006882620 469844776 537037844 0x7fffffffffffffff 32 k nu s.ls s.pz s.ws
+
 abbrev rs_57 : List St := ((enumerateSublists inpw_57).filter (okRoot 0x7fffffffffffffff 32 32 8)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
+
 abbrev listedRoots_57 : List St := rootsFromMasks inpw_57 32 [119, 183, 215, 231, 247]
 
-def lanes_58 : List (ℕ × ℕ) := [(0x34d00d34, 7)]
-def inpw_58 : List W := mkInpw 1022365500 476054312 lanes_58
-abbrev fn_58 (k nu : ℕ) (s : St) : Bool := !noptF 1022365500 476054312 546311188 0x7fffffffffffffff 32 k nu s.ls s.pz s.ws
-abbrev rs_58 : List St := ((enumerateSublists inpw_58).filter (okRoot 0x7fffffffffffffff 32 32 7)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
-abbrev listedRoots_58 : List St := rootsFromMasks inpw_58 32 [215, 219, 221, 222, 223]
-
 def lanes_60 : List (ℕ × ℕ) := [(0x79e780, 7)]
+
 def inpw_60 : List W := mkInpw 32220243840 6898432 lanes_60
+
 abbrev fn_60 (k nu : ℕ) (s : St) : Bool := !noptF 32220243840 6898432 32213345408 0x7fffffffffffffff 32 k nu s.ls s.pz s.ws
+
 abbrev rs_60 : List St := ((enumerateSublists inpw_60).filter (okRoot 0x7fffffffffffffff 32 32 7)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
+
 abbrev listedRoots_60 : List St := rootsFromMasks inpw_60 32 [119, 183, 215, 231, 247]
 
 def lanes_63 : List (ℕ × ℕ) := [(0xb00b00b2c, 6)]
+
 def inpw_63 : List W := mkInpw 64440241980 6292264 lanes_63
+
 abbrev fn_63 (k nu : ℕ) (s : St) : Bool := !noptF 64440241980 6292264 64433949716 0xfffffffffffffff 32 k nu s.ls s.pz s.ws
+
 abbrev rs_63 : List St := ((enumerateSublists inpw_63).filter (okRoot 0xfffffffffffffff 32 33 7)).map (fun l => ⟨0, Nat.sub 33 (sumC l), l⟩)
+
 abbrev listedRoots_63 : List St := rootsFromMasks inpw_63 33 [119, 123, 125, 126, 183, 187, 189, 190, 215, 219, 221, 222, 223, 231, 235, 237, 238, 247, 255]
 
 def lanes_64 : List (ℕ × ℕ) := [(0x3c000f3c, 7)]
+
 def inpw_64 : List W := mkInpw 65431146300 469762856 lanes_64
+
 abbrev fn_64 (k nu : ℕ) (s : St) : Bool := !noptF 65431146300 469762856 64961383444 0x7fffffffffffffff 32 k nu s.ls s.pz s.ws
+
 abbrev rs_64 : List St := ((enumerateSublists inpw_64).filter (okRoot 0x7fffffffffffffff 32 32 7)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
+
 abbrev listedRoots_64 : List St := rootsFromMasks inpw_64 32 [119, 183, 215, 231, 247]
 
-def lanes_66 : List (ℕ × ℕ) := [(0x1c71c71c, 8)]
-def inpw_66 : List W := mkInpw 30541989660 476136200 lanes_66
-abbrev fn_66 (k nu : ℕ) (s : St) : Bool := !noptF 30541989660 476136200 30065853460 0xffffffffffffffffffff 32 k nu s.ls s.pz s.ws
-abbrev rs_66 : List St := ((enumerateSublists inpw_66).filter (okRoot 0xffffffffffffffffffff 32 32 8)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
-abbrev listedRoots_66 : List St := rootsFromMasks inpw_66 32 [223, 351, 415, 479]
-
-def lanes_67 : List (ℕ × ℕ) := [(0xf3cf3c, 10), (0xf7d03d, 9), (0x3df7d, 9), (0x75d75d, 8), (0xd75035, 7), (0xf3c03c, 8), (0x3cf3c, 8), (0xe38e38, 7), (0xd34d34, 7), (0xb2cb2c, 7), (0x71c71c, 7), (0xf3cf00, 7), (0x71c700, 6), (0xe38038, 6), (0xd34034, 6), (0x71c01c, 6), (0x34d34, 6), (0x2cb2c, 6), (0x1c71c, 6)]
-def inpw_67 : List W :=
-  [packedInput 61 16777215 0x30303030303030303030303 0x1040000000000000000 0,
-   packedInput 3904 0xffffff000000 0xc0c0c0c0c0c0c0c0c0c0c0c 0x41040000000000041000040 0,
-   packedInput 249856 0xffffff000000000000 0x303030303030303030303030 0 0,
-   packedInput 15990784 0xffffff000000000000000000 0xc0c0c0c0c0c0c0c0c0c0c0c0 0x1041000000000000001000001000 0,
-   packedInput 266305 0xff0000ff0000ff0000ff 0 0x1041041041041041041040000001 0,
-   packedInput 1065220 0xff0000ff00000000 0x414141414141414141414141 0x40000000040000000000 0,
-   packedInput 2130440 0xff00000000ff000000ff00 0x101010101010101010101010 0x1001000000001000001000000 0,
-   packedInput 4260880 0xff0000ff0000000000000000 0x60606060606060606060606 0x40000000000040000000000000 0,
-   packedInput 8521760 16711680 0xa8a8a8a8a8a8a8a8a8a8a8a8 0x1000040001001000000000040000 0]
-abbrev fn_67 (k nu : ℕ) (s : St) : Bool := !noptF 16244605 6640489 9604116 0xffffffffffffffffffffffff 0x20820820820820820820820820820 k nu s.ls s.pz s.ws
-abbrev rs_67 : List St := ((enumerateSublists inpw_67).filter (okRoot 0xffffffffffffffffffffffff 0x20820820820820820820820820820 0x249249249248e38e38e28a38a1860 10)).map (fun l => ⟨0, Nat.sub 0x249249249248e38e38e28a38a1860 (sumC l), l⟩)
-abbrev listedRoots_67 : List St := rootsFromMasks inpw_67 0x249249249248e38e38e28a38a1860 [487, 491, 493, 494, 495]
-
-namespace Branch67_0
-
-def w0 : W := packedInput 3965 0xffffffffffff 0xf0f0f0f0f0f0f0f0f0f0f0f 0 0
-def w1 : W := packedInput 61 16777215 0x30303030303030303030303 0x1040000000000000000 0
-def w2 : W := packedInput 249856 0xffffff000000000000 0x303030303030303030303030 0 0
-def w3 : W := packedInput 1065220 0xff0000ff00000000 0x414141414141414141414141 0x40000000040000000000 0
-def w4 : W := packedInput 2130440 0xff00000000ff000000ff00 0x101010101010101010101010 0x1001000000001000001000000 0
-def w5 : W := packedInput 4260880 0xff0000ff0000000000000000 0x60606060606060606060606 0x40000000000040000000000000 0
-def w6 : W := packedInput 8521760 16711680 0xa8a8a8a8a8a8a8a8a8a8a8a8 0x1000040001001000000000040000 0
-def w7 : W := packedInput 249917 0xffffff000000ffffff 0x333333333333333333333333 0 0
-def w8 : W := packedInput 3904 0xffffff000000 0xc0c0c0c0c0c0c0c0c0c0c0c 0x41040000000000041000040 0
-def w9 : W := packedInput 4 0 0x10101010101010101010101 0x41040000040000000000 0
-def w10 : W := packedInput 1065277 0xff0000ff00ffffff 0x434343434343434343434343 0 0
-def w11 : W := packedInput 2130493 0xff00000000ff0000ffffff 0x131313131313131313131313 0 0
-def w12 : W := packedInput 16 0 0x20202020202020202020202 0x40000001040040000000000000 0
-def w13 : W := packedInput 4260925 0xff0000ff0000000000ffffff 0x70707070707070707070707 0 0
-def w14 : W := packedInput 8521789 16777215 0xabababababababababababab 0x1000000000000000000 0
-def w15 : W := packedInput 253760 0xffffffffffff000000 0x3c3c3c3c3c3c3c3c3c3c3c3c 0 0
-def w16 : W := packedInput 2133832 0xff00000000ffffff00ff00 0x1c1c1c1c1c1c1c1c1c1c1c1c 0x1000000000000001000000 0
-def w17 : W := packedInput 8523616 0xffffffff0000 0xacacacacacacacacacacacac 0x40000000000000000000000 0
-def w18 : W := packedInput 16384 0xff00000000000000 0 0x40000000040000000000 0
-def w19 : W := packedInput 1298692 0xffffff00ff00000000 0x717171717171717171717171 0 0
-def w20 : W := packedInput 32768 0 0x101010101010101010101010 0x1001000000001000001000000 0
-def w21 : W := packedInput 2347528 0xff00ffffffff000000ff00 0x303030303030303030303030 0 0
-def w22 : W := packedInput 65536 0xff0000000000000000 0 0x40000000000040000000000000 0
-def w23 : W := packedInput 4445200 0xff0000ffffff000000000000 0x363636363636363636363636 0 0
-def w24 : W := packedInput 8640544 0xffffff000000ff0000 0xb8b8b8b8b8b8b8b8b8b8b8b8 0 0
-def w25 : W := packedInput 3195660 0xff0000ff00ffff0000ff00 0x515151515151515151515151 0 0
-def w26 : W := packedInput 5326100 0xff0000ffff0000ff00000000 0x474747474747474747474747 0 0
-def w27 : W := packedInput 9586980 0xff0000ff00ff0000 0xe9e9e9e9e9e9e9e9e9e9e9e9 0 0
-def w28 : W := packedInput 6391320 0xffff00ff0000ff000000ff00 0x161616161616161616161616 0 0
-def w29 : W := packedInput 10652200 0xff00000000ff0000ffff00 0xb8b8b8b8b8b8b8b8b8b8b8b8 0 0
-def w30 : W := packedInput 12782640 0xff0000ff0000000000ff0000 0xaeaeaeaeaeaeaeaeaeaeaeae 0 0
-def w31 : W := packedInput 16244544 0xffffffffffffffffff000000 0xfcfcfcfcfcfcfcfcfcfcfcfc 0 0x1040000000000000000
-def w32 : W := packedInput 15994749 0xffffff000000ffffffffffff 0xcfcfcfcfcfcfcfcfcfcfcfcf 0 0
-def w33 : W := packedInput 15179385 0xffffffff00ffff00ffffffff 0xbebebebebebebebebebebebe 0 0x40000000040000000000
-def w34 : W := packedInput 14114165 0xff00ffffffff00ffffff00ff 0xefefefefefefefefefefefef 0 0x1001000000001000001000000
-def w35 : W := packedInput 11983725 0xffff00ffffffffffffffff 0xf9f9f9f9f9f9f9f9f9f9f9f9 0 0x40000000000040000000000000
-def w36 : W := packedInput 7722845 0xffffffffffffffffff00ffff 0x575757575757575757575757 0 0x1000040001001000000000040000
-
-def statesB : List St :=
-  [⟨3965,0x238e38a28a18628a28a2861861820,[w0,w1,w2,w3,w4,w5,w6]⟩,
-   ⟨249917,0x238e38a28a18628a28a2861861820,[w7,w1,w8,w3,w4,w5,w6]⟩,
-   ⟨249917,0x238e38a28a28a28a28a2861861820,[w7,w2,w8,w3,w4,w5,w6]⟩,
-   ⟨249917,0x238e38a28a18628a28a2861861820,[w7,w1,w2,w8,w3,w4,w5,w6]⟩,
-   ⟨4,0x238e38a28208228a2822861861820,[w9,w1,w3,w8,w2,w4,w5,w6]⟩,
-   ⟨1065277,0x238e38a28628a28a2862861861820,[w10,w3,w8,w2,w4,w5,w6]⟩,
-   ⟨1065277,0x238e38a28618628a2862861861820,[w10,w1,w3,w8,w2,w4,w5,w6]⟩,
-   ⟨2130493,0x238e38a28a28a28a28a2861861820,[w11,w8,w2,w3,w5,w6]⟩,
-   ⟨2130493,0x238e38a28a18628a28a2861861820,[w11,w1,w8,w2,w3,w5,w6]⟩,
-   ⟨2130493,0x238e28a18a28a28a18a2860861820,[w11,w4,w8,w2,w3,w5,w6]⟩,
-   ⟨2130493,0x238e28a18a18628a18a2860861820,[w11,w1,w4,w8,w2,w3,w5,w6]⟩,
-   ⟨16,0x238638a28a08228228a2861861820,[w12,w1,w5,w8,w2,w3,w4,w6]⟩,
-   ⟨4260925,0x238a38a28a18628628a2861861820,[w13,w1,w5,w8,w2,w3,w4,w6]⟩,
-   ⟨8521789,0x238e38a28a18628a28a2861861820,[w14,w1,w8,w2,w3,w4,w5]⟩,
-   ⟨8521789,0x228e38628a08618a28a2861821820,[w14,w1,w6,w8,w2,w3,w4,w5]⟩,
-   ⟨253760,0x238e38a28a28a28a28a2861861820,[w15,w2,w1,w3,w4,w5,w6]⟩,
-   ⟨2133832,0x238e38a28a28a28a28a2861861820,[w16,w1,w2,w3,w5,w6]⟩,
-   ⟨2133832,0x238e28a18a28a28a18a2860861820,[w16,w4,w1,w2,w3,w5,w6]⟩,
-   ⟨8523616,0x228e38628a18a18a28a2861821820,[w17,w6,w1,w2,w3,w4,w5]⟩,
-   ⟨16384,0x238e38a28228a28a2822861861820,[w18,w2,w3,w1,w8,w4,w5,w6]⟩,
-   ⟨1298692,0x238e38a28a28a28a28a2861861820,[w19,w2,w1,w8,w4,w5,w6]⟩,
-   ⟨1298692,0x238e38a28628a28a2862861861820,[w19,w2,w3,w1,w8,w4,w5,w6]⟩,
-   ⟨32768,0x238e28a18a28a28a18a2860861820,[w20,w2,w1,w8,w3,w5,w6]⟩,
-   ⟨2347528,0x238e28a18a28a28a18a2860861820,[w21,w2,w4,w1,w8,w3,w5,w6]⟩,
-   ⟨65536,0x238638a28a28a28228a2861861820,[w22,w2,w5,w1,w8,w3,w4,w6]⟩,
-   ⟨4445200,0x238e38a28a28a28a28a2861861820,[w23,w1,w8,w3,w4,w6]⟩,
-   ⟨4445200,0x238e38a28a28a28a28a2861861820,[w23,w2,w1,w8,w3,w4,w6]⟩,
-   ⟨4445200,0x238a38a28a28a28628a2861861820,[w23,w5,w1,w8,w3,w4,w6]⟩,
-   ⟨4445200,0x238a38a28a28a28628a2861861820,[w23,w2,w5,w1,w8,w3,w4,w6]⟩,
-   ⟨8640544,0x228e38628a18a18a28a2861821820,[w24,w6,w1,w8,w3,w4,w5]⟩,
-   ⟨8640544,0x228e38628a18a18a28a2861821820,[w24,w2,w6,w1,w8,w3,w4,w5]⟩,
-   ⟨3195660,0x238e38a28628a28a2862861861820,[w25,w3,w1,w8,w2,w5,w6]⟩,
-   ⟨3195660,0x238e28a18a28a28a18a2860861820,[w25,w4,w1,w8,w2,w5,w6]⟩,
-   ⟨3195660,0x238e28a18628a28a1862860861820,[w25,w3,w4,w1,w8,w2,w5,w6]⟩,
-   ⟨5326100,0x238e38a28628a28a2862861861820,[w26,w3,w1,w8,w2,w4,w6]⟩,
-   ⟨5326100,0x238a38a28a28a28628a2861861820,[w26,w5,w1,w8,w2,w4,w6]⟩,
-   ⟨5326100,0x238a38a28628a2862862861861820,[w26,w3,w5,w1,w8,w2,w4,w6]⟩,
-   ⟨9586980,0x238e38a28628a28a2862861861820,[w27,w3,w1,w8,w2,w4,w5]⟩,
-   ⟨9586980,0x228e38628a18a18a28a2861821820,[w27,w6,w1,w8,w2,w4,w5]⟩,
-   ⟨9586980,0x228e38628618a18a2862861821820,[w27,w3,w6,w1,w8,w2,w4,w5]⟩,
-   ⟨6391320,0x238e28a18a28a28a18a2860861820,[w28,w4,w1,w8,w2,w3,w6]⟩,
-   ⟨6391320,0x238a38a28a28a28628a2861861820,[w28,w5,w1,w8,w2,w3,w6]⟩,
-   ⟨6391320,0x238a28a18a28a28618a2860861820,[w28,w4,w5,w1,w8,w2,w3,w6]⟩,
-   ⟨10652200,0x238e28a18a28a28a18a2860861820,[w29,w4,w1,w8,w2,w3,w5]⟩,
-   ⟨10652200,0x228e38628a18a18a28a2861821820,[w29,w6,w1,w8,w2,w3,w5]⟩,
-   ⟨10652200,0x228e28618a18a18a18a2860821820,[w29,w4,w6,w1,w8,w2,w3,w5]⟩,
-   ⟨12782640,0x238a38a28a28a28628a2861861820,[w30,w5,w1,w8,w2,w3,w4]⟩,
-   ⟨12782640,0x228e38628a18a18a28a2861821820,[w30,w6,w1,w8,w2,w3,w4]⟩,
-   ⟨12782640,0x228a38628a18a18628a2861821820,[w30,w5,w6,w1,w8,w2,w3,w4]⟩]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma enumB : ((listedRoots_67.drop 0).take 1).flatMap (kidsLB 16244605 0xffffffffffffffffffffffff 0x20820820820820820820820820820 9) = statesB := by decide +kernel
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma validB : (((listedRoots_67.drop 0).take 1).flatMap (kidsLB 16244605 0xffffffffffffffffffffffff 0x20820820820820820820820820820 9)).all (fn_67 9 1) = true := by
-  rw [enumB]
-  exact all_of_pieces statesB (fn_67 9 1) [4, 3, 1, 7, 1, 1, 3, 5, 4, 4, 14, 2] (by
-      simp only [PieceProofs]
-      repeat' apply And.intro
-      all_goals decide +kernel)
-
-def statesU : List St :=
-  [⟨16244544,0x238e38a28a18628a28a2861861820,[w31,w8,w2,w3,w4,w5,w6]⟩,
-   ⟨16244544,0x238e38a28a08228a28a2861861820,[w31,w1,w8,w2,w3,w4,w5,w6]⟩,
-   ⟨15994749,0x238e38a28a28a28a28a2861861820,[w32,w1,w8,w3,w4,w5,w6]⟩,
-   ⟨15994749,0x238e38a28a28a28a28a2861861820,[w32,w2,w1,w8,w3,w4,w5,w6]⟩,
-   ⟨15179385,0x238e38a28628a28a2862861861820,[w33,w1,w8,w2,w4,w5,w6]⟩,
-   ⟨15179385,0x238e38a28228a28a2822861861820,[w33,w3,w1,w8,w2,w4,w5,w6]⟩,
-   ⟨14114165,0x238e28a18a28a28a18a2860861820,[w34,w1,w8,w2,w3,w5,w6]⟩,
-   ⟨11983725,0x238a38a28a28a28628a2861861820,[w35,w1,w8,w2,w3,w4,w6]⟩,
-   ⟨11983725,0x238638a28a28a28228a2861861820,[w35,w5,w1,w8,w2,w3,w4,w6]⟩,
-   ⟨7722845,0x228e38628a18a18a28a2861821820,[w36,w1,w8,w2,w3,w4,w5]⟩]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma enumU : ((listedRoots_67.drop 0).take 1).flatMap (kidsLU 16244605 0xffffffffffffffffffffffff 0x20820820820820820820820820820 9) = statesU := by decide +kernel
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma validU : (((listedRoots_67.drop 0).take 1).flatMap (kidsLU 16244605 0xffffffffffffffffffffffff 0x20820820820820820820820820820 9)).all (fn_67 9 0) = true := by
-  rw [enumU]
-  exact all_of_pieces statesU (fn_67 9 0) [10] ⟨by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma doneRoot : ((listedRoots_67.drop 0).take 1).all (fn_67 10 1) = true :=
-  expand_refute 16244605 6640489 9604116 0xffffffffffffffffffffffff 0x20820820820820820820820820820 7 1 ((listedRoots_67.drop 0).take 1) (by decide +kernel) validB validU
-
-end Branch67_0
-
-namespace Branch67_2
-
-def w0 : W := packedInput 249917 0xffffff000000ffffff 0x333333333333333333333333 0 0
-def w1 : W := packedInput 61 16777215 0x30303030303030303030303 0x1040000000000000000 0
-def w2 : W := packedInput 15990784 0xffffff000000000000000000 0xc0c0c0c0c0c0c0c0c0c0c0c0 0x1041000000000000001000001000 0
-def w3 : W := packedInput 1065220 0xff0000ff00000000 0x414141414141414141414141 0x40000000040000000000 0
-def w4 : W := packedInput 2130440 0xff00000000ff000000ff00 0x101010101010101010101010 0x1001000000001000001000000 0
-def w5 : W := packedInput 4260880 0xff0000ff0000000000000000 0x60606060606060606060606 0x40000000000040000000000000 0
-def w6 : W := packedInput 8521760 16711680 0xa8a8a8a8a8a8a8a8a8a8a8a8 0x1000040001001000000000040000 0
-def w7 : W := packedInput 249856 0xffffff000000000000 0x303030303030303030303030 0 0
-def w8 : W := packedInput 15990845 0xffffff000000000000ffffff 0xc3c3c3c3c3c3c3c3c3c3c3c3 0 0
-def w9 : W := packedInput 4 0 0x10101010101010101010101 0x41040000040000000000 0
-def w10 : W := packedInput 1065277 0xff0000ff00ffffff 0x434343434343434343434343 0 0
-def w11 : W := packedInput 8 65280 0 0x1001001040001000001000000 0
-def w12 : W := packedInput 2130493 0xff00000000ff0000ffffff 0x131313131313131313131313 0 0
-def w13 : W := packedInput 16 0 0x20202020202020202020202 0x40000001040040000000000000 0
-def w14 : W := packedInput 4260925 0xff0000ff0000000000ffffff 0x70707070707070707070707 0 0
-def w15 : W := packedInput 8521789 16777215 0xabababababababababababab 0x1000000000000000000 0
-def w16 : W := packedInput 16240640 0xffffffffffff000000000000 0xf0f0f0f0f0f0f0f0f0f0f0f0 0 0
-def w17 : W := packedInput 16384 0xff00000000000000 0 0x40000000040000000000 0
-def w18 : W := packedInput 1298692 0xffffff00ff00000000 0x717171717171717171717171 0 0
-def w19 : W := packedInput 32768 0 0x101010101010101010101010 0x1001000000001000001000000 0
-def w20 : W := packedInput 2347528 0xff00ffffffff000000ff00 0x303030303030303030303030 0 0
-def w21 : W := packedInput 65536 0xff0000000000000000 0 0x40000000000040000000000000 0
-def w22 : W := packedInput 4445200 0xff0000ffffff000000000000 0x363636363636363636363636 0 0
-def w23 : W := packedInput 8640544 0xffffff000000ff0000 0xb8b8b8b8b8b8b8b8b8b8b8b8 0 0
-def w24 : W := packedInput 16024072 0xffffff000000ff000000ff00 0xd0d0d0d0d0d0d0d0d0d0d0d0 0x1000000000000000000000000 0
-def w25 : W := packedInput 16123936 0xffffff000000000000ff0000 0xe8e8e8e8e8e8e8e8e8e8e8e8 0x1000000000000000000000000000 0
-def w26 : W := packedInput 3195660 0xff0000ff00ffff0000ff00 0x515151515151515151515151 0 0
-def w27 : W := packedInput 5326100 0xff0000ffff0000ff00000000 0x474747474747474747474747 0 0
-def w28 : W := packedInput 9586980 0xff0000ff00ff0000 0xe9e9e9e9e9e9e9e9e9e9e9e9 0 0
-def w29 : W := packedInput 6391320 0xffff00ff0000ff000000ff00 0x161616161616161616161616 0 0
-def w30 : W := packedInput 10652200 0xff00000000ff0000ffff00 0xb8b8b8b8b8b8b8b8b8b8b8b8 0 0
-def w31 : W := packedInput 12782640 0xff0000ff0000000000ff0000 0xaeaeaeaeaeaeaeaeaeaeaeae 0 0
-def w32 : W := packedInput 16244544 0xffffffffffffffffff000000 0xfcfcfcfcfcfcfcfcfcfcfcfc 0 0x1040000000000000000
-def w33 : W := packedInput 15994749 0xffffff000000ffffffffffff 0xcfcfcfcfcfcfcfcfcfcfcfcf 0 0
-def w34 : W := packedInput 15179385 0xffffffff00ffff00ffffffff 0xbebebebebebebebebebebebe 0 0x40000000040000000000
-def w35 : W := packedInput 14114165 0xff00ffffffff00ffffff00ff 0xefefefefefefefefefefefef 0 0x1001000000001000001000000
-def w36 : W := packedInput 11983725 0xffff00ffffffffffffffff 0xf9f9f9f9f9f9f9f9f9f9f9f9 0 0x40000000000040000000000000
-def w37 : W := packedInput 7722845 0xffffffffffffffffff00ffff 0x575757575757575757575757 0 0x1000040001001000000000040000
-
-def statesB : List St :=
-  [⟨249917,0x228a28e38e18628a28a18a2860860,[w0,w1,w2,w3,w4,w5,w6]⟩,
-   ⟨249917,0x228a28e38e28a28a28a18a2860860,[w0,w7,w2,w3,w4,w5,w6]⟩,
-   ⟨249917,0x228a28e38e18628a28a18a2860860,[w0,w1,w7,w2,w3,w4,w5,w6]⟩,
-   ⟨15990845,0x228a28e38e18628a28a18a2860860,[w8,w1,w7,w3,w4,w5,w6]⟩,
-   ⟨4,0x228a28e38608228a28218a2860860,[w9,w1,w3,w7,w2,w4,w5,w6]⟩,
-   ⟨1065277,0x228a28e38a18628a28618a2860860,[w10,w1,w3,w7,w2,w4,w5,w6]⟩,
-   ⟨8,0x228a08e18e08228a08a18a0860860,[w11,w1,w4,w7,w2,w3,w5,w6]⟩,
-   ⟨2130493,0x228a28e38e28a28a28a18a2860860,[w12,w7,w2,w3,w5,w6]⟩,
-   ⟨2130493,0x228a28e38e18628a28a18a2860860,[w12,w1,w7,w2,w3,w5,w6]⟩,
-   ⟨2130493,0x228a18e28e28a28a18a18a1860860,[w12,w4,w7,w2,w3,w5,w6]⟩,
-   ⟨2130493,0x228a18e28e18628a18a18a1860860,[w12,w1,w4,w7,w2,w3,w5,w6]⟩,
-   ⟨16,0x228228e38e08228228a18a2860860,[w13,w1,w5,w7,w2,w3,w4,w6]⟩,
-   ⟨4260925,0x228628e38e28a28628a18a2860860,[w14,w5,w7,w2,w3,w4,w6]⟩,
-   ⟨4260925,0x228628e38e18628628a18a2860860,[w14,w1,w5,w7,w2,w3,w4,w6]⟩,
-   ⟨8521789,0x228a28e38e18628a28a18a2860860,[w15,w1,w7,w2,w3,w4,w5]⟩,
-   ⟨8521789,0x218a28a38e08618a28a18a2820860,[w15,w1,w6,w7,w2,w3,w4,w5]⟩,
-   ⟨16240640,0x228a28e38e28a28a28a18a2860860,[w16,w7,w1,w3,w4,w5,w6]⟩,
-   ⟨16384,0x228a28e38628a28a28218a2860860,[w17,w7,w3,w1,w2,w4,w5,w6]⟩,
-   ⟨1298692,0x228a28e38e28a28a28a18a2860860,[w18,w1,w2,w4,w5,w6]⟩,
-   ⟨1298692,0x228a28e38e28a28a28a18a2860860,[w18,w7,w1,w2,w4,w5,w6]⟩,
-   ⟨1298692,0x228a28e38a28a28a28618a2860860,[w18,w3,w1,w2,w4,w5,w6]⟩,
-   ⟨1298692,0x228a28e38a28a28a28618a2860860,[w18,w7,w3,w1,w2,w4,w5,w6]⟩,
-   ⟨32768,0x228a18e28e28a28a18a18a1860860,[w19,w7,w1,w2,w3,w5,w6]⟩,
-   ⟨32768,0x228a08e18e28a28a08a18a0860860,[w19,w7,w4,w1,w2,w3,w5,w6]⟩,
-   ⟨2347528,0x228a18e28e28a28a18a18a1860860,[w20,w7,w4,w1,w2,w3,w5,w6]⟩,
-   ⟨65536,0x228228e38e28a28228a18a2860860,[w21,w7,w5,w1,w2,w3,w4,w6]⟩,
-   ⟨4445200,0x228a28e38e28a28a28a18a2860860,[w22,w7,w1,w2,w3,w4,w6]⟩,
-   ⟨4445200,0x228628e38e28a28628a18a2860860,[w22,w7,w5,w1,w2,w3,w4,w6]⟩,
-   ⟨8640544,0x218a28a38e18a18a28a18a2820860,[w23,w6,w1,w2,w3,w4,w5]⟩,
-   ⟨8640544,0x218a28a38e18a18a28a18a2820860,[w23,w7,w6,w1,w2,w3,w4,w5]⟩,
-   ⟨16024072,0x228a28e38e28a28a28a18a2860860,[w24,w1,w7,w3,w5,w6]⟩,
-   ⟨16024072,0x228a18e28e28a28a18a18a1860860,[w24,w4,w1,w7,w3,w5,w6]⟩,
-   ⟨16123936,0x218a28a38e18a18a28a18a2820860,[w25,w6,w1,w7,w3,w4,w5]⟩,
-   ⟨3195660,0x228a28e38a28a28a28618a2860860,[w26,w3,w1,w7,w2,w5,w6]⟩,
-   ⟨3195660,0x228a18e28e28a28a18a18a1860860,[w26,w4,w1,w7,w2,w5,w6]⟩,
-   ⟨3195660,0x228a18e28a28a28a18618a1860860,[w26,w3,w4,w1,w7,w2,w5,w6]⟩,
-   ⟨5326100,0x228a28e38a28a28a28618a2860860,[w27,w3,w1,w7,w2,w4,w6]⟩,
-   ⟨5326100,0x228628e38e28a28628a18a2860860,[w27,w5,w1,w7,w2,w4,w6]⟩,
-   ⟨5326100,0x228628e38a28a28628618a2860860,[w27,w3,w5,w1,w7,w2,w4,w6]⟩,
-   ⟨9586980,0x228a28e38a28a28a28618a2860860,[w28,w3,w1,w7,w2,w4,w5]⟩,
-   ⟨9586980,0x218a28a38e18a18a28a18a2820860,[w28,w6,w1,w7,w2,w4,w5]⟩,
-   ⟨9586980,0x218a28a38a18a18a28618a2820860,[w28,w3,w6,w1,w7,w2,w4,w5]⟩,
-   ⟨6391320,0x228a18e28e28a28a18a18a1860860,[w29,w4,w1,w7,w2,w3,w6]⟩,
-   ⟨6391320,0x228628e38e28a28628a18a2860860,[w29,w5,w1,w7,w2,w3,w6]⟩,
-   ⟨6391320,0x228618e28e28a28618a18a1860860,[w29,w4,w5,w1,w7,w2,w3,w6]⟩,
-   ⟨10652200,0x228a18e28e28a28a18a18a1860860,[w30,w4,w1,w7,w2,w3,w5]⟩,
-   ⟨10652200,0x218a28a38e18a18a28a18a2820860,[w30,w6,w1,w7,w2,w3,w5]⟩,
-   ⟨10652200,0x218a18a28e18a18a18a18a1820860,[w30,w4,w6,w1,w7,w2,w3,w5]⟩,
-   ⟨12782640,0x228628e38e28a28628a18a2860860,[w31,w5,w1,w7,w2,w3,w4]⟩,
-   ⟨12782640,0x218a28a38e18a18a28a18a2820860,[w31,w6,w1,w7,w2,w3,w4]⟩,
-   ⟨12782640,0x218628a38e18a18628a18a2820860,[w31,w5,w6,w1,w7,w2,w3,w4]⟩]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma enumB : ((listedRoots_67.drop 2).take 1).flatMap (kidsLB 16244605 0xffffffffffffffffffffffff 0x20820820820820820820820820820 9) = statesB := by decide +kernel
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma validB : (((listedRoots_67.drop 2).take 1).flatMap (kidsLB 16244605 0xffffffffffffffffffffffff 0x20820820820820820820820820820 9)).all (fn_67 9 1) = true := by
-  rw [enumB]
-  exact all_of_pieces statesB (fn_67 9 1) [7, 2, 9, 1, 3, 6, 7, 5, 4, 7] (by
-      simp only [PieceProofs]
-      repeat' apply And.intro
-      all_goals decide +kernel)
-
-def statesU : List St :=
-  [⟨16244544,0x228a28e38e18628a28a18a2860860,[w32,w7,w2,w3,w4,w5,w6]⟩,
-   ⟨16244544,0x228a28e38e08228a28a18a2860860,[w32,w1,w7,w2,w3,w4,w5,w6]⟩,
-   ⟨15994749,0x228a28e38e28a28a28a18a2860860,[w33,w1,w2,w3,w4,w5,w6]⟩,
-   ⟨15994749,0x228a28e38e28a28a28a18a2860860,[w33,w7,w1,w2,w3,w4,w5,w6]⟩,
-   ⟨15179385,0x228a28e38a28a28a28618a2860860,[w34,w1,w7,w2,w4,w5,w6]⟩,
-   ⟨15179385,0x228a28e38628a28a28218a2860860,[w34,w3,w1,w7,w2,w4,w5,w6]⟩,
-   ⟨14114165,0x228a18e28e28a28a18a18a1860860,[w35,w1,w7,w2,w3,w5,w6]⟩,
-   ⟨14114165,0x228a08e18e28a28a08a18a0860860,[w35,w4,w1,w7,w2,w3,w5,w6]⟩,
-   ⟨11983725,0x228628e38e28a28628a18a2860860,[w36,w1,w7,w2,w3,w4,w6]⟩,
-   ⟨11983725,0x228228e38e28a28228a18a2860860,[w36,w5,w1,w7,w2,w3,w4,w6]⟩,
-   ⟨7722845,0x218a28a38e18a18a28a18a2820860,[w37,w1,w7,w2,w3,w4,w5]⟩]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma enumU : ((listedRoots_67.drop 2).take 1).flatMap (kidsLU 16244605 0xffffffffffffffffffffffff 0x20820820820820820820820820820 9) = statesU := by decide +kernel
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma validU : (((listedRoots_67.drop 2).take 1).flatMap (kidsLU 16244605 0xffffffffffffffffffffffff 0x20820820820820820820820820820 9)).all (fn_67 9 0) = true := by
-  rw [enumU]
-  exact all_of_pieces statesU (fn_67 9 0) [11] ⟨by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma doneRoot : ((listedRoots_67.drop 2).take 1).all (fn_67 10 1) = true :=
-  expand_refute 16244605 6640489 9604116 0xffffffffffffffffffffffff 0x20820820820820820820820820820 7 1 ((listedRoots_67.drop 2).take 1) (by decide +kernel) validB validU
-
-end Branch67_2
-
-namespace Branch67_4
-
-def w0 : W := packedInput 3965 0xffffffffffff 0xf0f0f0f0f0f0f0f0f0f0f0f 0 0
-def w1 : W := packedInput 61 16777215 0x30303030303030303030303 0x1040000000000000000 0
-def w2 : W := packedInput 249856 0xffffff000000000000 0x303030303030303030303030 0 0
-def w3 : W := packedInput 15990784 0xffffff000000000000000000 0xc0c0c0c0c0c0c0c0c0c0c0c0 0x1041000000000000001000001000 0
-def w4 : W := packedInput 1065220 0xff0000ff00000000 0x414141414141414141414141 0x40000000040000000000 0
-def w5 : W := packedInput 2130440 0xff00000000ff000000ff00 0x101010101010101010101010 0x1001000000001000001000000 0
-def w6 : W := packedInput 4260880 0xff0000ff0000000000000000 0x60606060606060606060606 0x40000000000040000000000000 0
-def w7 : W := packedInput 8521760 16711680 0xa8a8a8a8a8a8a8a8a8a8a8a8 0x1000040001001000000000040000 0
-def w8 : W := packedInput 249917 0xffffff000000ffffff 0x333333333333333333333333 0 0
-def w9 : W := packedInput 3904 0xffffff000000 0xc0c0c0c0c0c0c0c0c0c0c0c 0x41040000000000041000040 0
-def w10 : W := packedInput 15990845 0xffffff000000000000ffffff 0xc3c3c3c3c3c3c3c3c3c3c3c3 0 0
-def w11 : W := packedInput 4 0 0x10101010101010101010101 0x41040000040000000000 0
-def w12 : W := packedInput 1065277 0xff0000ff00ffffff 0x434343434343434343434343 0 0
-def w13 : W := packedInput 2130493 0xff00000000ff0000ffffff 0x131313131313131313131313 0 0
-def w14 : W := packedInput 16 0 0x20202020202020202020202 0x40000001040040000000000000 0
-def w15 : W := packedInput 4260925 0xff0000ff0000000000ffffff 0x70707070707070707070707 0 0
-def w16 : W := packedInput 8521789 16777215 0xabababababababababababab 0x1000000000000000000 0
-def w17 : W := packedInput 253760 0xffffffffffff000000 0x3c3c3c3c3c3c3c3c3c3c3c3c 0 0
-def w18 : W := packedInput 1068868 0xff00ffffff000000 0x4d4d4d4d4d4d4d4d4d4d4d4d 0x40000000000000000000 0
-def w19 : W := packedInput 2133832 0xff00000000ffffff00ff00 0x1c1c1c1c1c1c1c1c1c1c1c1c 0x1000000000000001000000 0
-def w20 : W := packedInput 4263760 0xff0000ff0000ffffff000000 0xe0e0e0e0e0e0e0e0e0e0e0e 0 0
-def w21 : W := packedInput 8523616 0xffffffff0000 0xacacacacacacacacacacacac 0x40000000000000000000000 0
-def w22 : W := packedInput 16240640 0xffffffffffff000000000000 0xf0f0f0f0f0f0f0f0f0f0f0f0 0 0
-def w23 : W := packedInput 16384 0xff00000000000000 0 0x40000000040000000000 0
-def w24 : W := packedInput 1298692 0xffffff00ff00000000 0x717171717171717171717171 0 0
-def w25 : W := packedInput 32768 0 0x101010101010101010101010 0x1001000000001000001000000 0
-def w26 : W := packedInput 2347528 0xff00ffffffff000000ff00 0x303030303030303030303030 0 0
-def w27 : W := packedInput 65536 0xff0000000000000000 0 0x40000000000040000000000000 0
-def w28 : W := packedInput 4445200 0xff0000ffffff000000000000 0x363636363636363636363636 0 0
-def w29 : W := packedInput 8640544 0xffffff000000ff0000 0xb8b8b8b8b8b8b8b8b8b8b8b8 0 0
-def w30 : W := packedInput 16007428 0xffffff00ff0000ff00000000 0xc1c1c1c1c1c1c1c1c1c1c1c1 0 0
-def w31 : W := packedInput 16024072 0xffffff000000ff000000ff00 0xd0d0d0d0d0d0d0d0d0d0d0d0 0x1000000000000000000000000 0
-def w32 : W := packedInput 16057360 0xffffffff0000000000000000 0xc6c6c6c6c6c6c6c6c6c6c6c6 0x40000000000000000000000000 0
-def w33 : W := packedInput 16123936 0xffffff000000000000ff0000 0xe8e8e8e8e8e8e8e8e8e8e8e8 0x1000000000000000000000000000 0
-def w34 : W := packedInput 3195660 0xff0000ff00ffff0000ff00 0x515151515151515151515151 0 0
-def w35 : W := packedInput 5326100 0xff0000ffff0000ff00000000 0x474747474747474747474747 0 0
-def w36 : W := packedInput 9586980 0xff0000ff00ff0000 0xe9e9e9e9e9e9e9e9e9e9e9e9 0 0
-def w37 : W := packedInput 6391320 0xffff00ff0000ff000000ff00 0x161616161616161616161616 0 0
-def w38 : W := packedInput 10652200 0xff00000000ff0000ffff00 0xb8b8b8b8b8b8b8b8b8b8b8b8 0 0
-def w39 : W := packedInput 12782640 0xff0000ff0000000000ff0000 0xaeaeaeaeaeaeaeaeaeaeaeae 0 0
-def w40 : W := packedInput 16244544 0xffffffffffffffffff000000 0xfcfcfcfcfcfcfcfcfcfcfcfc 0 0x1040000000000000000
-def w41 : W := packedInput 15994749 0xffffff000000ffffffffffff 0xcfcfcfcfcfcfcfcfcfcfcfcf 0 0
-def w42 : W := packedInput 15179385 0xffffffff00ffff00ffffffff 0xbebebebebebebebebebebebe 0 0x40000000040000000000
-def w43 : W := packedInput 14114165 0xff00ffffffff00ffffff00ff 0xefefefefefefefefefefefef 0 0x1001000000001000001000000
-def w44 : W := packedInput 11983725 0xffff00ffffffffffffffff 0xf9f9f9f9f9f9f9f9f9f9f9f9 0 0x40000000000040000000000000
-def w45 : W := packedInput 7722845 0xffffffffffffffffff00ffff 0x575757575757575757575757 0 0x1000040001001000000000040000
-
-def statesB : List St :=
-  [⟨3965,0x228a28a28a18628a28a1861860820,[w0,w1,w2,w3,w4,w5,w6,w7]⟩,
-   ⟨249917,0x228a28a28a18628a28a1861860820,[w8,w1,w9,w3,w4,w5,w6,w7]⟩,
-   ⟨249917,0x228a28a28a28a28a28a1861860820,[w8,w2,w9,w3,w4,w5,w6,w7]⟩,
-   ⟨249917,0x228a28a28a18628a28a1861860820,[w8,w1,w2,w9,w3,w4,w5,w6,w7]⟩,
-   ⟨15990845,0x228a28a28a18628a28a1861860820,[w10,w1,w9,w2,w4,w5,w6,w7]⟩,
-   ⟨4,0x228a28a28218628a2821861860820,[w11,w4,w9,w2,w3,w5,w6,w7]⟩,
-   ⟨4,0x228a28a28208228a2821861860820,[w11,w1,w4,w9,w2,w3,w5,w6,w7]⟩,
-   ⟨1065277,0x228a28a28628a28a2861861860820,[w12,w4,w9,w2,w3,w5,w6,w7]⟩,
-   ⟨1065277,0x228a28a28618628a2861861860820,[w12,w1,w4,w9,w2,w3,w5,w6,w7]⟩,
-   ⟨2130493,0x228a28a28a28a28a28a1861860820,[w13,w9,w2,w3,w4,w6,w7]⟩,
-   ⟨2130493,0x228a28a28a18628a28a1861860820,[w13,w1,w9,w2,w3,w4,w6,w7]⟩,
-   ⟨2130493,0x228a18a18a28a28a18a1860860820,[w13,w5,w9,w2,w3,w4,w6,w7]⟩,
-   ⟨2130493,0x228a18a18a18628a18a1860860820,[w13,w1,w5,w9,w2,w3,w4,w6,w7]⟩,
-   ⟨16,0x228228a28a18628228a1861860820,[w14,w6,w9,w2,w3,w4,w5,w7]⟩,
-   ⟨16,0x228228a28a08228228a1861860820,[w14,w1,w6,w9,w2,w3,w4,w5,w7]⟩,
-   ⟨4260925,0x228628a28a28a28628a1861860820,[w15,w6,w9,w2,w3,w4,w5,w7]⟩,
-   ⟨4260925,0x228628a28a18628628a1861860820,[w15,w1,w6,w9,w2,w3,w4,w5,w7]⟩,
-   ⟨8521789,0x228a28a28a28a28a28a1861860820,[w16,w9,w2,w3,w4,w5,w6]⟩,
-   ⟨8521789,0x228a28a28a18628a28a1861860820,[w16,w1,w9,w2,w3,w4,w5,w6]⟩,
-   ⟨8521789,0x218a28628a18a18a28a1861820820,[w16,w7,w9,w2,w3,w4,w5,w6]⟩,
-   ⟨8521789,0x218a28628a08618a28a1861820820,[w16,w1,w7,w9,w2,w3,w4,w5,w6]⟩,
-   ⟨253760,0x228a28a28a28a28a28a1861860820,[w17,w2,w1,w3,w4,w5,w6,w7]⟩,
-   ⟨1068868,0x228a28a28a28a28a28a1861860820,[w18,w1,w2,w3,w5,w6,w7]⟩,
-   ⟨1068868,0x228a28a28628a28a2861861860820,[w18,w4,w1,w2,w3,w5,w6,w7]⟩,
-   ⟨2133832,0x228a28a28a28a28a28a1861860820,[w19,w1,w2,w3,w4,w6,w7]⟩,
-   ⟨2133832,0x228a18a18a28a28a18a1860860820,[w19,w5,w1,w2,w3,w4,w6,w7]⟩,
-   ⟨4263760,0x228628a28a28a28628a1861860820,[w20,w6,w1,w2,w3,w4,w5,w7]⟩,
-   ⟨8523616,0x218a28628a18a18a28a1861820820,[w21,w7,w1,w2,w3,w4,w5,w6]⟩,
-   ⟨16240640,0x228a28a28a28a28a28a1861860820,[w22,w2,w1,w9,w4,w5,w6,w7]⟩,
-   ⟨16384,0x228a28a28228a28a2821861860820,[w23,w4,w1,w9,w3,w5,w6,w7]⟩,
-   ⟨16384,0x228a28a28228a28a2821861860820,[w23,w2,w4,w1,w9,w3,w5,w6,w7]⟩,
-   ⟨1298692,0x228a28a28a28a28a28a1861860820,[w24,w1,w9,w3,w5,w6,w7]⟩,
-   ⟨1298692,0x228a28a28a28a28a28a1861860820,[w24,w2,w1,w9,w3,w5,w6,w7]⟩,
-   ⟨1298692,0x228a28a28628a28a2861861860820,[w24,w4,w1,w9,w3,w5,w6,w7]⟩,
-   ⟨1298692,0x228a28a28628a28a2861861860820,[w24,w2,w4,w1,w9,w3,w5,w6,w7]⟩,
-   ⟨32768,0x228a18a18a28a28a18a1860860820,[w25,w1,w9,w3,w4,w6,w7]⟩,
-   ⟨32768,0x228a18a18a28a28a18a1860860820,[w25,w2,w1,w9,w3,w4,w6,w7]⟩,
-   ⟨2347528,0x228a18a18a28a28a18a1860860820,[w26,w5,w1,w9,w3,w4,w6,w7]⟩,
-   ⟨2347528,0x228a18a18a28a28a18a1860860820,[w26,w2,w5,w1,w9,w3,w4,w6,w7]⟩,
-   ⟨65536,0x228228a28a28a28228a1861860820,[w27,w6,w1,w9,w3,w4,w5,w7]⟩,
-   ⟨65536,0x228228a28a28a28228a1861860820,[w27,w2,w6,w1,w9,w3,w4,w5,w7]⟩,
-   ⟨4445200,0x228a28a28a28a28a28a1861860820,[w28,w1,w9,w3,w4,w5,w7]⟩,
-   ⟨4445200,0x228a28a28a28a28a28a1861860820,[w28,w2,w1,w9,w3,w4,w5,w7]⟩,
-   ⟨4445200,0x228628a28a28a28628a1861860820,[w28,w6,w1,w9,w3,w4,w5,w7]⟩,
-   ⟨4445200,0x228628a28a28a28628a1861860820,[w28,w2,w6,w1,w9,w3,w4,w5,w7]⟩,
-   ⟨8640544,0x218a28628a18a18a28a1861820820,[w29,w7,w1,w9,w3,w4,w5,w6]⟩,
-   ⟨8640544,0x218a28628a18a18a28a1861820820,[w29,w2,w7,w1,w9,w3,w4,w5,w6]⟩,
-   ⟨16007428,0x228a28a28628a28a2861861860820,[w30,w4,w1,w9,w2,w5,w6,w7]⟩,
-   ⟨16024072,0x228a28a28a28a28a28a1861860820,[w31,w1,w9,w2,w4,w6,w7]⟩,
-   ⟨16024072,0x228a18a18a28a28a18a1860860820,[w31,w5,w1,w9,w2,w4,w6,w7]⟩,
-   ⟨16057360,0x228a28a28a28a28a28a1861860820,[w32,w1,w9,w2,w4,w5,w7]⟩,
-   ⟨16057360,0x228628a28a28a28628a1861860820,[w32,w6,w1,w9,w2,w4,w5,w7]⟩,
-   ⟨16123936,0x218a28628a18a18a28a1861820820,[w33,w7,w1,w9,w2,w4,w5,w6]⟩,
-   ⟨3195660,0x228a28a28628a28a2861861860820,[w34,w4,w1,w9,w2,w3,w6,w7]⟩,
-   ⟨3195660,0x228a18a18a28a28a18a1860860820,[w34,w5,w1,w9,w2,w3,w6,w7]⟩,
-   ⟨3195660,0x228a18a18628a28a1861860860820,[w34,w4,w5,w1,w9,w2,w3,w6,w7]⟩,
-   ⟨5326100,0x228a28a28628a28a2861861860820,[w35,w4,w1,w9,w2,w3,w5,w7]⟩,
-   ⟨5326100,0x228628a28a28a28628a1861860820,[w35,w6,w1,w9,w2,w3,w5,w7]⟩,
-   ⟨5326100,0x228628a28628a2862861861860820,[w35,w4,w6,w1,w9,w2,w3,w5,w7]⟩,
-   ⟨9586980,0x228a28a28628a28a2861861860820,[w36,w4,w1,w9,w2,w3,w5,w6]⟩,
-   ⟨9586980,0x218a28628a18a18a28a1861820820,[w36,w7,w1,w9,w2,w3,w5,w6]⟩,
-   ⟨9586980,0x218a28628618a18a2861861820820,[w36,w4,w7,w1,w9,w2,w3,w5,w6]⟩,
-   ⟨6391320,0x228a18a18a28a28a18a1860860820,[w37,w5,w1,w9,w2,w3,w4,w7]⟩,
-   ⟨6391320,0x228628a28a28a28628a1861860820,[w37,w6,w1,w9,w2,w3,w4,w7]⟩,
-   ⟨6391320,0x228618a18a28a28618a1860860820,[w37,w5,w6,w1,w9,w2,w3,w4,w7]⟩,
-   ⟨10652200,0x228a18a18a28a28a18a1860860820,[w38,w5,w1,w9,w2,w3,w4,w6]⟩,
-   ⟨10652200,0x218a28628a18a18a28a1861820820,[w38,w7,w1,w9,w2,w3,w4,w6]⟩,
-   ⟨10652200,0x218a18618a18a18a18a1860820820,[w38,w5,w7,w1,w9,w2,w3,w4,w6]⟩,
-   ⟨12782640,0x228628a28a28a28628a1861860820,[w39,w6,w1,w9,w2,w3,w4,w5]⟩,
-   ⟨12782640,0x218a28628a18a18a28a1861820820,[w39,w7,w1,w9,w2,w3,w4,w5]⟩,
-   ⟨12782640,0x218628628a18a18628a1861820820,[w39,w6,w7,w1,w9,w2,w3,w4,w5]⟩]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma enumB : ((listedRoots_67.drop 4).take 1).flatMap (kidsLB 16244605 0xffffffffffffffffffffffff 0x20820820820820820820820820820 9) = statesB := by decide +kernel
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma validB : (((listedRoots_67.drop 4).take 1).flatMap (kidsLB 16244605 0xffffffffffffffffffffffff 0x20820820820820820820820820820 9)).all (fn_67 9 1) = true := by
-  rw [enumB]
-  exact all_of_pieces statesB (fn_67 9 1) [6, 3, 1, 4, 3, 2, 3, 1, 1, 6, 1, 1, 1, 2, 1, 1, 5, 6, 17, 6] (by
-      simp only [PieceProofs]
-      repeat' apply And.intro
-      all_goals decide +kernel)
-
-def statesU : List St :=
-  [⟨16244544,0x228a28a28a18628a28a1861860820,[w40,w9,w2,w3,w4,w5,w6,w7]⟩,
-   ⟨16244544,0x228a28a28a08228a28a1861860820,[w40,w1,w9,w2,w3,w4,w5,w6,w7]⟩,
-   ⟨15994749,0x228a28a28a28a28a28a1861860820,[w41,w1,w9,w3,w4,w5,w6,w7]⟩,
-   ⟨15994749,0x228a28a28a28a28a28a1861860820,[w41,w2,w1,w9,w3,w4,w5,w6,w7]⟩,
-   ⟨15179385,0x228a28a28628a28a2861861860820,[w42,w1,w9,w2,w3,w5,w6,w7]⟩,
-   ⟨15179385,0x228a28a28228a28a2821861860820,[w42,w4,w1,w9,w2,w3,w5,w6,w7]⟩,
-   ⟨14114165,0x228a18a18a28a28a18a1860860820,[w43,w1,w9,w2,w3,w4,w6,w7]⟩,
-   ⟨11983725,0x228628a28a28a28628a1861860820,[w44,w1,w9,w2,w3,w4,w5,w7]⟩,
-   ⟨11983725,0x228228a28a28a28228a1861860820,[w44,w6,w1,w9,w2,w3,w4,w5,w7]⟩,
-   ⟨7722845,0x218a28628a18a18a28a1861820820,[w45,w1,w9,w2,w3,w4,w5,w6]⟩]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma enumU : ((listedRoots_67.drop 4).take 1).flatMap (kidsLU 16244605 0xffffffffffffffffffffffff 0x20820820820820820820820820820 9) = statesU := by decide +kernel
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma validU : (((listedRoots_67.drop 4).take 1).flatMap (kidsLU 16244605 0xffffffffffffffffffffffff 0x20820820820820820820820820820 9)).all (fn_67 9 0) = true := by
-  rw [enumU]
-  exact all_of_pieces statesU (fn_67 9 0) [10] ⟨by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma doneRoot : ((listedRoots_67.drop 4).take 1).all (fn_67 10 1) = true :=
-  expand_refute 16244605 6640489 9604116 0xffffffffffffffffffffffff 0x20820820820820820820820820820 7 1 ((listedRoots_67.drop 4).take 1) (by decide +kernel) validB validU
-
-end Branch67_4
-
-def lanes_68 : List (ℕ × ℕ) := [(0xf3cf3c, 10), (0xbaebae, 9), (0xdb6db6, 9), (0x38e38e, 7), (0x79e780, 7), (0x38e380, 6), (0x3cf3c, 8), (0xf3c03c, 8), (0xe38e38, 7), (0xd34d34, 7), (0xb2cb2c, 7), (0x71c71c, 7), (0xf3cf00, 7), (0x71c700, 6), (0x34d34, 6), (0x2cb2c, 6), (0x1c71c, 6), (0xe38038, 6), (0xd34034, 6), (0x71c01c, 6)]
-def inpw_68 : List W :=
-  [packedInput 62 4194303 0x700e01c0380700e01c03807 0x41000000000041000000 0,
-   packedInput 3968 0xfffffc00000 0x380700e01c0380700e01c038 0x41040000000000000040000000000 0,
-   packedInput 253952 0x3fffff00000000000 0x1c0380700e01c0380700e01c0 0 0,
-   packedInput 16252928 0x7fffffffc0000000000000000 0x600c0180300600c0180300600 0x1041000000000001000000000 0,
-   packedInput 532610 0x1ffc0000000000000000 0x490921242484909212424849 0x41041041041041041041000000001 0,
-   packedInput 1065220 0x7ff001ffc00000 0x2024048090120240480901202 0x40000000000001000000000000 0,
-   packedInput 2130440 0xffe00000000ffe000007ff 0x801002004008010020040080 0x1000001000000040000000001000 0,
-   packedInput 4260880 0x7ff000003ff80000000000000 0x140280500a0140280500a014 0x40000001000000040040040 0,
-   packedInput 8521760 4192256 0x520a4148290520a4148290520 0x40001000040040000000041040000 0]
-abbrev fn_68 (k nu : ℕ) (s : St) : Bool := !noptF 16510910 6898472 9612438 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820 k nu s.ls s.pz s.ws
-abbrev rs_68 : List St := ((enumerateSublists inpw_68).filter (okRoot 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820 0x9249249249238e38e38a29238e1860 10)).map (fun l => ⟨0, Nat.sub 0x9249249249238e38e38a29238e1860 (sumC l), l⟩)
-abbrev listedRoots_68 : List St := rootsFromMasks inpw_68 0x9249249249238e38e38a29238e1860 [487, 491, 493, 494, 495]
-
-def lanes_69 : List (ℕ × ℕ) := [(0x1e79e780, 9), (0x1e01e79e, 8), (0x1c71c71c, 8), (0x1c71c01c, 7), (0x1c01c71c, 7), (0x71c71c, 7), (0x71c01c, 6), (0x1c71c, 6), (0xe38e00e, 7), (0x38e38e, 7), (0x1e780780, 7), (0x79e780, 7), (0x16580580, 6), (0x71c700, 6), (0xe38e000, 6), (0x38e380, 6)]
-def inpw_69 : List W := mkInpw 511305630 476660488 lanes_69
-abbrev fn_69 (k nu : ℕ) (s : St) : Bool := !noptF 511305630 476660488 34645142 0x7ffffffffffffffffffffffff 0x820820820820820820820820 k nu s.ls s.pz s.ws
-abbrev rs_69 : List St := ((enumerateSublists inpw_69).filter (okRoot 0x7ffffffffffffffffffffffff 0x820820820820820820820820 0x8e38e38a28a28e38a28a1860 9)).map (fun l => ⟨0, Nat.sub 0x8e38e38a28a28e38a28a1860 (sumC l), l⟩)
-abbrev listedRoots_69 : List St := rootsFromMasks inpw_69 0x8e38e38a28a28e38a28a1860 [254, 382, 446, 478, 510]
-
-def lanes_70 : List (ℕ × ℕ) := [(0x2ebae02e, 9), (0xbaebae, 9), (0x2cb2c02c, 7), (0xb2cb2c, 7), (0x2c02c02c, 6), (0x2cb2c, 6), (0xe38e00e, 7), (0x38e38e, 7), (0xe38e000, 6), (0x38e380, 6), (0x2eb8002e, 6), (0x26980026, 5)]
-def inpw_70 : List W :=
-  [packedInput 46 4194303 0x300600c0180300600c01803 0x41000000000000 0,
-   packedInput 2944 0xfffffc00000 0xc0180300600c0180300600c 0x41001001001001001 0,
-   packedInput 188416 0x7ff00000000000 0x700e01c0380700e01c038070 0x41000000000000000 0,
-   packedInput 12058624 0x1fffff80000000000000 0x180300600c0180300600c0180 1090519040 0,
-   packedInput 771751936 0x7ffffe0000000000000000000 0x600c0180300600c0180300600 0x40040040040040 0,
-   packedInput 34087042 0x3ff80000000000000 0x21542a8550aa1542a8550aa15 1090785280 0,
-   packedInput 68174084 0xffe000007ff001ffc00000 0x821042084108210420841082 0 0,
-   packedInput 136348168 0x7ff001ffc00000ffe000007ff 0x200400801002004008010020 0x40000000000000000 0,
-   packedInput 545392672 4192256 0x548a91522a4548a91522a4548 0x41041000000000 0]
-abbrev fn_70 (k nu : ℕ) (s : St) : Bool := !noptF 784001966 203965224 580036742 0x7ffffffffffffffffffffffff 0x820820820820820820 k nu s.ls s.pz s.ws
-abbrev rs_70 : List St := ((enumerateSublists inpw_70).filter (okRoot 0x7ffffffffffffffffffffffff 0x820820820820820820 0x9238e38a28e38a2820 9)).map (fun l => ⟨0, Nat.sub 0x9238e38a28e38a2820 (sumC l), l⟩)
-abbrev listedRoots_70 : List St := rootsFromMasks inpw_70 0x9238e38a28e38a2820 [237, 365, 429, 461, 493]
-
-def lanes_71 : List (ℕ × ℕ) := [(0xf3cf3c, 10), (0x3c03cf3c, 9), (0x3cf3c03c, 9), (0x1c71c71c, 8), (0x34d34d34, 8), (0x3cf00f3c, 8), (0x3cf0003c, 7), (0x3c03c03c, 7), (0x3c000f3c, 7), (0xf3c03c, 8), (0x3cf3c, 8), (0x1c71c01c, 7), (0x1c01c71c, 7), (0x34d00d34, 7), (0x34d00034, 6), (0x34000d34, 6), (0x2cb2c02c, 7), (0x2c02c02c, 6), (0xf3cf00, 7), (0x71c71c, 7), (0x71c700, 6), (0x71c01c, 6), (0x1c71c, 6), (0xd34d34, 7)]
-def inpw_71 : List W :=
-  [packedInput 60 262143 0xc06030180c06030180c0603 0x1001000000000000000000000000000 0,
-   packedInput 3840 68719214592 0x30180c06030180c06030180c 0x40000041001000040040041000001000 0,
-   packedInput 245760 0x3ffff000000000 0xc06030180c06030180c06030 0x41040000001001040000000 0,
-   packedInput 15728640 0xffffc0000000000000 0x30180c06030180c06030180c0 0x1000000040040001001001040000000040 0,
-   packedInput 1006632960 0x7ffffff000000000000000000 0x4020100804020100804020100 0x41041041000000000001040000000000001 0,
-   packedInput 68174084 0x1ff0000001ff007fc0000 0x1048241209048241209048241 0 0,
-   packedInput 136348168 0x3fe00007fc0000ff80001ff 0x402010080402010080402010 0x40000000000041040000000000001000000 0,
-   packedInput 272696336 0x7fc0000ff803fe00000000000 0x180c06030180c06030180c06 0x41000000000000000000000000 0,
-   packedInput 545392672 261632 0x6a351a8d46a351a8d46a351a8 0x1041040000000001040000000000040000 0]
-abbrev fn_71 (k nu : ℕ) (s : St) : Bool := !noptF 1022611260 476136232 546475028 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820820820 k nu s.ls s.pz s.ws
-abbrev rs_71 : List St := ((enumerateSublists inpw_71).filter (okRoot 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820820820 0x8e49248e39239248e38e28a38e38a28a1860 10)).map (fun l => ⟨0, Nat.sub 0x8e49248e39239248e38e28a38e38a28a1860 (sumC l), l⟩)
-abbrev listedRoots_71 : List St := rootsFromMasks inpw_71 0x8e49248e39239248e38e28a38e38a28a1860 [239, 367, 431, 463, 495]
-
-def lanes_72 : List (ℕ × ℕ) := [(0x3df7d, 9), (0x3c03cf3c, 9), (0x3c03c03c, 7), (0x3c000f3c, 7), (0x3cf3c, 8), (0x1c01c71c, 7), (0x2c02c02c, 6), (0x34000d34, 6), (0x1c71c, 6), (0x2cb2c, 6), (0x34d34, 6)]
-def inpw_72 : List W :=
-  [packedInput 61 2097151 0x3060c183060c183060c183 0 0,
-   packedInput 3904 4398044413952 0xc183060c183060c183060c 68719480832 0,
-   packedInput 249856 0x7ffffc0000000000 0x3060c183060c183060c1830 4398046773248 0,
-   packedInput 1023410176 0x7ffffff8000000000000000 0x40810204081020408102040 0x1041000001000001 0,
-   packedInput 16781377 0x3f8001fc000fe0007f 0 0x1041041041041040 0,
-   packedInput 67125508 0x1fc000fe0007f0000000 0x1020408102040810204081 0 0,
-   packedInput 134251016 0xfe000000003f800003f80 0x10204081020408102040810 0x1000040000000000 0,
-   packedInput 268502032 0x7f000007f00000000000000 0x60c183060c183060c18306 0x40001000000000 0,
-   packedInput 537004064 2080768 0x68d1a3468d1a3468d1a3468 0x1000040000000 0]
-abbrev fn_72 (k nu : ℕ) (s : St) : Bool := !noptF 1023663997 486626153 537037844 0x7ffffffffffffffffffffff 0x20820820820820820 k nu s.ls s.pz s.ws
-abbrev rs_72 : List St := ((enumerateSublists inpw_72).filter (okRoot 0x7ffffffffffffffffffffff 0x20820820820820820 0x238e38e38a18a2820 9)).map (fun l => ⟨0, Nat.sub 0x238e38e38a18a2820 (sumC l), l⟩)
-abbrev listedRoots_72 : List St := rootsFromMasks inpw_72 0x238e38e38a18a2820 [487]
-
-def lanes_73 : List (ℕ × ℕ) := [(0x3c03cf3c, 9), (0x3e03e03e, 8), (0x1e01e79e, 8), (0x3cf3c, 8), (0x1c01c71c, 7), (0x3c000f3c, 7), (0x34000d34, 6), (0x34d34, 6), (0x2cb2c, 6), (0x1c71c, 6), (0x3c03c03c, 7), (0x2c02c02c, 6)]
-def inpw_73 : List W :=
-  [packedInput 62 4194303 0x700e01c0380700e01c03807 0 0,
-   packedInput 3968 0xfffffc00000 0x380700e01c0380700e01c038 0x41000000000000040 0,
-   packedInput 253952 0x3fffff00000000000 0x1c0380700e01c0380700e01c0 69793218560 0,
-   packedInput 1040187392 0x7fffffffc0000000000000000 0x600c0180300600c0180300600 0x41040000040000 0,
-   packedInput 33562754 0 0x24949292524a4949292524a49 0x41041041041040001 0,
-   packedInput 67125508 0x1ffc007ff001ffc00000 0x20040080100200400801002 0 0,
-   packedInput 134251016 0xffe00000000ffe000007ff 0x801002004008010020040080 4466765987840 0,
-   packedInput 268502032 0x7ff000003ff80000000000000 0x140280500a0140280500a014 0x40001000000000000 0,
-   packedInput 537004064 4192256 0x520a4148290520a4148290520 0x40000001001000 0]
-abbrev fn_73 (k nu : ℕ) (s : St) : Bool := !noptF 1040445374 469844776 570600598 0x7ffffffffffffffffffffffff 0x820820820820820820 k nu s.ls s.pz s.ws
-abbrev rs_73 : List St := ((enumerateSublists inpw_73).filter (okRoot 0x7ffffffffffffffffffffffff 0x820820820820820820 0x8e28e38e38a2861860 9)).map (fun l => ⟨0, Nat.sub 0x8e28e38e38a2861860 (sumC l), l⟩)
-abbrev listedRoots_73 : List St := rootsFromMasks inpw_73 0x8e28e38e38a2861860 [487, 491, 493, 494, 495]
-
-def lanes_74 : List (ℕ × ℕ) := [(0x36d80db6, 9)]
-def inpw_74 : List W := mkInpw 1056444350 476578600 lanes_74
-abbrev fn_74 (k nu : ℕ) (s : St) : Bool := !noptF 1056444350 476578600 579865750 0xfffffffffffffffffffffffff 32 k nu s.ls s.pz s.ws
-abbrev rs_74 : List St := ((enumerateSublists inpw_74).filter (okRoot 0xfffffffffffffffffffffffff 32 32 9)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
-abbrev listedRoots_74 : List St := rootsFromMasks inpw_74 32 [439, 443, 445, 446, 447]
-
-def lanes_75 : List (ℕ × ℕ) := [(0x3cf3c03c, 9)]
-def inpw_75 : List W := mkInpw 1056694334 476659752 lanes_75
-abbrev fn_75 (k nu : ℕ) (s : St) : Bool := !noptF 1056694334 476659752 580034582 0xfffffffffffffffffffffffff 32 k nu s.ls s.pz s.ws
-abbrev rs_75 : List St := ((enumerateSublists inpw_75).filter (okRoot 0xfffffffffffffffffffffffff 32 32 9)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
-abbrev listedRoots_75 : List St := rootsFromMasks inpw_75 32 [487, 491, 493, 494, 495]
-
 def lanes_76 : List (ℕ × ℕ) := [(0x1e79e780, 9), (0x79e780780, 8), (0x78079e780, 8), (0x1e780780, 7), (0x79e780, 7), (0xe38e000, 6), (0x38e380, 6), (0x16580580, 6), (0x71c700, 6)]
+
 def inpw_76 : List W :=
   [packedInput 1920 1048575 0xc0300c0300c0300c0300c03 1073741824 0,
    packedInput 122880 1099510579200 0x300c0300c0300c0300c0300c 4398046773312 0,
@@ -5592,11 +7632,15 @@ def inpw_76 : List W :=
    packedInput 4363141376 0xffc0000000003ff003ff 0x2409024090240902409024090 0 0,
    packedInput 8726282752 0x3ff00000ffc0000000ffc00 0x4210842108421084210842108 4398046511104 0,
    packedInput 17452565504 0xffc00003ff00000ffc0000000 0x80a0280a0280a0280a0280a02 69793218560 0]
+
 abbrev fn_76 (k nu : ℕ) (s : St) : Bool := !noptF 32723560320 476660480 32246899840 0xfffffffffffffffffffffffff 0x20820820820820 k nu s.ls s.pz s.ws
+
 abbrev rs_76 : List St := ((enumerateSublists inpw_76).filter (okRoot 0xfffffffffffffffffffffffff 0x20820820820820 0x238e38e28a1860 9)).map (fun l => ⟨0, Nat.sub 0x238e38e28a1860 (sumC l), l⟩)
+
 abbrev listedRoots_76 : List St := rootsFromMasks inpw_76 0x238e38e28a1860 [239, 367, 431, 463, 495]
 
 def lanes_77 : List (ℕ × ℕ) := [(0x2ebae02e, 9), (0xb2cb2c02c, 8), (0x38e38e00e, 8), (0xbaeb8002e, 8), (0xe38e00e, 7), (0xe38e000, 6), (0x2cb2c02c, 7), (0x2c02c02c, 6), (0x2eb8002e, 6), (0x26980026, 5)]
+
 def inpw_77 : List W :=
   [packedInput 46 67108863 0xc006003001800c006003 1073741824 0,
    packedInput 188416 549688705024 0x7003801c00e007003801c 0x41000000040000 0,
@@ -5607,8 +7651,11 @@ def inpw_77 : List W :=
    packedInput 4363141124 0x3ffe0000007ffc000000 0x10888444222111088844422 0 0,
    packedInput 8726282248 0x7ffc001fff0000000001fff 0x20210108084042021010808 0x40000000000000 0,
    packedInput 34905128992 67100672 0x45422a11508a845422a1150 1090523136 0]
+
 abbrev fn_77 (k nu : ℕ) (s : St) : Bool := !noptF 50176122926 203964456 49972158470 0x7ffffffffffffffffffffff 0x820820820820820 k nu s.ls s.pz s.ws
+
 abbrev rs_77 : List St := ((enumerateSublists inpw_77).filter (okRoot 0x7ffffffffffffffffffffff 0x820820820820820 0x9238e28e2861860 9)).map (fun l => ⟨0, Nat.sub 0x9238e28e2861860 (sumC l), l⟩)
+
 abbrev listedRoots_77 : List St := rootsFromMasks inpw_77 0x9238e28e2861860 [239, 367, 431, 463, 495]
 
 namespace Branch77_4
@@ -5719,7 +7766,7 @@ set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 lemma validU : (((listedRoots_77.drop 4).take 1).flatMap (kidsLU 50176122926 0x7ffffffffffffffffffffff 0x820820820820820 8)).all (fn_77 8 0) = true := by
   rw [enumU]
-  exact all_of_pieces statesU (fn_77 8 0) [8] ⟨by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
+  exact all_of_pieces statesU (fn_77 8 0) [8] ⟨by decide +kernel, finishedPieces (by decide +kernel)⟩
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
@@ -5728,22 +7775,9 @@ lemma doneRoot : ((listedRoots_77.drop 4).take 1).all (fn_77 9 1) = true :=
 
 end Branch77_4
 
-def lanes_79 : List (ℕ × ℕ) := [(0x3cf00f3c, 8), (0xf00f00f3c, 8), (0xf3c000f3c, 8), (0xf3cf0003c, 8), (0x3cf0003c, 7), (0x3c000f3c, 7), (0x34d00d34, 7), (0x34d00034, 6), (0x34000d34, 6), (0xb00b00b2c, 6), (0xb00000b2c, 5)]
-def inpw_79 : List W :=
-  [packedInput 60 4194303 0x300600c0180300600c01803 0 0,
-   packedInput 3840 0xfffffc00000 0xc0180300600c0180300600c 4398063550464 0,
-   packedInput 15728640 0x3fffff00000000000 0x300600c0180300600c018030 0x1001000040001000 0,
-   packedInput 1006632960 0x7fffffffc0000000000000000 0x400801002004008010020040 0x1040000000000040 0,
-   packedInput 64424509440 0 0x780f01e03c0780f01e03c0780 0x1041041000001 0,
-   packedInput 4363124996 0x1ffc00000001ffc00000 0x911222444889112224448891 0 0,
-   packedInput 8726249992 0xffe000007ffffe000007ff 0x1002004008010020040080100 0x1041000000000 0,
-   packedInput 17452499984 0x7ff000003ff80000000000000 0x20640c8190320640c81903206 0x1040000000000000 0,
-   packedInput 34904999968 4192256 0x4688d11a2344688d11a234468 0 0]
-abbrev fn_79 (k nu : ℕ) (s : St) : Bool := !noptF 65446874940 476054312 64970820628 0x7ffffffffffffffffffffffff 0x20820820820820820 k nu s.ls s.pz s.ws
-abbrev rs_79 : List St := ((enumerateSublists inpw_79).filter (okRoot 0x7ffffffffffffffffffffffff 0x20820820820820820 0x248e38e28a2861861 9)).map (fun l => ⟨0, Nat.sub 0x248e38e28a2861861 (sumC l), l⟩)
-abbrev listedRoots_79 : List St := rootsFromMasks inpw_79 0x248e38e28a2861861 [239, 247, 251, 253, 254, 255, 367, 375, 379, 381, 382, 383, 431, 439, 443, 445, 446, 447, 463, 471, 475, 477, 478, 479, 495, 503, 507, 509, 510, 511]
 
 def lanes_80 : List (ℕ × ℕ) := [(0x3cf3c03c, 9), (0x71c71c01c, 8), (0xb2cb2c02c, 8), (0xf3c03c, 8), (0xf3cf0003c, 8), (0x3cf0003c, 7), (0x3c03c03c, 7), (0x34d00034, 6), (0xd34034, 6), (0x2cb2c02c, 7), (0x2c02c02c, 6), (0x1c71c01c, 7), (0x71c01c, 6), (0xe38038, 6)]
+
 def inpw_80 : List W :=
   [packedInput 60 4194303 0x300600c0180300600c01803 0 0,
    packedInput 245760 0xfffffc00000 0xc0180300600c0180300600c 4399137030144 0,
@@ -5754,73 +7788,12 @@ def inpw_80 : List W :=
    packedInput 8726282248 0xffe000007ff000000007ff 0x1042084108210420841082104 0x1040000000000 0,
    packedInput 17452564496 0x7ff000003ff800ffe00000000 0x2024048090120240480901202 0x1040000000001000 0,
    packedInput 34905128992 4192256 0x4688d11a2344688d11a234468 0x1040000000000000040 0]
+
 abbrev fn_80 (k nu : ℕ) (s : St) : Bool := !noptF 65447116860 476135464 64970981396 0x7ffffffffffffffffffffffff 0x820820820820820820820 k nu s.ls s.pz s.ws
+
 abbrev rs_80 : List St := ((enumerateSublists inpw_80).filter (okRoot 0x7ffffffffffffffffffffffff 0x820820820820820820820 0x8e38a38a38e28a1861860 9)).map (fun l => ⟨0, Nat.sub 0x8e38a38a38e28a1861860 (sumC l), l⟩)
+
 abbrev listedRoots_80 : List St := rootsFromMasks inpw_80 0x8e38a38a38e28a1861860 [239, 367, 431, 463, 495]
-
-def lanes_81 : List (ℕ × ℕ) := [(0xf3c000f3c, 8)]
-def inpw_81 : List W := mkInpw 66521665405 1560281961 lanes_81
-abbrev fn_81 (k nu : ℕ) (s : St) : Bool := !noptF 66521665405 1560281961 64961383444 0x7ffffffffffffffffffffffff 32 k nu s.ls s.pz s.ws
-abbrev rs_81 : List St := ((enumerateSublists inpw_81).filter (okRoot 0x7ffffffffffffffffffffffff 32 32 8)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
-abbrev listedRoots_81 : List St := rootsFromMasks inpw_81 32 [487, 491, 493, 494, 495]
-
-def lanes_83 : List (ℕ × ℕ) := [(0x71c71c71c, 9)]
-def inpw_83 : List W := mkInpw 31632775005 1566921545 lanes_83
-abbrev fn_83 (k nu : ℕ) (s : St) : Bool := !noptF 31632775005 1566921545 30065853460 0xffffffffffffffffffffffffffffffff 32 k nu s.ls s.pz s.ws
-abbrev rs_83 : List St := ((enumerateSublists inpw_83).filter (okRoot 0xffffffffffffffffffffffffffffffff 32 32 9)).map (fun l => ⟨0, Nat.sub 32 (sumC l), l⟩)
-abbrev listedRoots_83 : List St := rootsFromMasks inpw_83 32 [927, 943, 951, 955, 957, 958, 959]
-
-def lanes_84 : List (ℕ × ℕ) := [(0x1e79e79e, 10), (0x79e79e780, 10)]
-def inpw_84 : List W := mkInpw 32723560350 476660488 lanes_84
-abbrev fn_84 (k nu : ℕ) (s : St) : Bool := !noptF 32723560350 476660488 32246899862 0x7fffffffffffffffffffffffffffffffffff 2080 k nu s.ls s.pz s.ws
-abbrev rs_84 : List St := ((enumerateSublists inpw_84).filter (okRoot 0x7fffffffffffffffffffffffffffffffffff 2080 2080 10)).map (fun l => ⟨0, Nat.sub 2080 (sumC l), l⟩)
-abbrev listedRoots_84 : List St := rootsFromMasks inpw_84 2080 []
-
-def lanes_85 : List (ℕ × ℕ) := [(0xbaebae02e, 10), (0x2ebaebae, 10)]
-def inpw_85 : List W := mkInpw 50176125870 203965224 lanes_85
-abbrev fn_85 (k nu : ℕ) (s : St) : Bool := !noptF 50176125870 203965224 49972160646 0x7fffffffffffffffffffffffffffffffff 2080 k nu s.ls s.pz s.ws
-abbrev rs_85 : List St := ((enumerateSublists inpw_85).filter (okRoot 0x7fffffffffffffffffffffffffffffffff 2080 2080 10)).map (fun l => ⟨0, Nat.sub 2080 (sumC l), l⟩)
-abbrev listedRoots_85 : List St := rootsFromMasks inpw_85 2080 []
-
-def lanes_87 : List (ℕ × ℕ) := [(0xfbefbe, 11), (0x3cf3cf3c, 11), (0x3efbe03e, 10), (0x3ef80fbe, 10), (0x1e79e79e, 10), (0x3e03efbe, 10), (0x2ebaebae, 10), (0x36d80db6, 9), (0x2ebae02e, 9), (0x1e79e780, 9), (0x3cf3c03c, 9), (0x3c03cf3c, 9), (0x1e01e79e, 8), (0xf3cf3c, 10), (0xdb6db6, 9), (0xbaebae, 9), (0x3e03e03e, 8), (0x36d80036, 7), (0x1e780780, 7), (0xe38e00e, 7), (0x32c80032, 6), (0x16580580, 6), (0xe38e000, 6), (0x3cf00f3c, 8), (0x34d34d34, 8)]
-def inpw_87 : List W := mkInpw 1056698302 476660520 lanes_87
-abbrev fn_87 (k nu : ℕ) (s : St) : Bool := !noptF 1056698302 476660520 580037782 0xfffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820 k nu s.ls s.pz s.ws
-abbrev rs_87 : List St := ((enumerateSublists inpw_87).filter (okRoot 0xfffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820 0x238e59659249238a28638a28a28a1861861820 11)).map (fun l => ⟨0, Nat.sub 0x238e59659249238a28638a28a28a1861861820 (sumC l), l⟩)
-abbrev listedRoots_87 : List St := rootsFromMasks inpw_87 0x238e59659249238a28638a28a28a1861861820 [975]
-
-def lanes_88 : List (ℕ × ℕ) := [(0x3d03df7d, 10), (0xf3c03cf3c, 10), (0xf7d000f7d, 9), (0x3df7d, 9), (0xf3c000f3c, 8), (0x3c03cf3c, 9), (0x71c01c71c, 8), (0x3cf3c, 8), (0x3c03c03c, 7), (0x3c000f3c, 7), (0x1c01c71c, 7), (0xb00000b2c, 5), (0x34000d34, 6), (0x2c02c02c, 6), (0x34d34, 6), (0x2cb2c, 6), (0x1c71c, 6)]
-def inpw_88 : List W := mkInpw 66521915261 1560367977 lanes_88
-abbrev fn_88 (k nu : ℕ) (s : St) : Bool := !noptF 66521915261 1560367977 64961547284 0x3ffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820 k nu s.ls s.pz s.ws
-abbrev rs_88 : List St := ((enumerateSublists inpw_88).filter (okRoot 0x3ffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820 0x249249249638e38a2862861820 10)).map (fun l => ⟨0, Nat.sub 0x249249249638e38a2862861820 (sumC l), l⟩)
-abbrev listedRoots_88 : List St := rootsFromMasks inpw_88 0x249249249638e38a2862861820 [975]
-
-def lanes_89 : List (ℕ × ℕ) := [(0xf3cf00f3c, 10), (0xf7d000f7d, 9), (0xf7df4003d, 9), (0xf3cf0003c, 8), (0xf3c000f3c, 8), (0x3cf00f3c, 8), (0x34d00d34, 7), (0xf00f00f3c, 8), (0x3cf0003c, 7), (0x3c000f3c, 7), (0x34d00034, 6), (0x34000d34, 6), (0xb00b00b2c, 6), (0xb00000b2c, 5)]
-def inpw_89 : List W :=
-  [packedInput 61 8589934591 0x180300600c0180300600c0180300600c01803 0 0,
-   packedInput 3904 0x3fffffffe00000000 0x600c0180300600c0180300600c0180300600c 0x1001000000041000 0,
-   packedInput 15990784 0x7fffffffc0000000000000000 0x180300600c0180300600c0180300600c018030 0x40040040000001000040 0,
-   packedInput 1023410176 0x7ffffffffff8000000000000000000000000 0x20040080100200400801002004008010020040 0x41000000040000000000 0,
-   packedInput 65498251264 0x3ff800000000000000000000000000000000000 0x3c0780f01e03c0780f01e03c0780f01e03c0780 0x41041001040000000 0,
-   packedInput 1090781249 0x3ff800000003ff800001ffc00000ffe000007ff 0 0x41041041041041040001 0,
-   packedInput 4363124996 0x1ffc00000000000007ff00000000000 0x48891122244488911222444889112224448891 0 0,
-   packedInput 8726249992 0xffe00000000ffe003ff800000003ff800 0x80100200400801002004008010020040080100 0x41000001000000000 0,
-   packedInput 17452499984 0x7ff000000007ff0000000000000000000000 0x10320640c8190320640c8190320640c81903206 0x41000000000000000000 0,
-   packedInput 34904999968 8585740288 0x2344688d11a2344688d11a2344688d11a234468 0 0]
-abbrev fn_89 (k nu : ℕ) (s : St) : Bool := !noptF 66537656189 1566835561 64970820628 0x3ffffffffffffffffffffffffffffffffffffff 0x820820820820820820820 k nu s.ls s.pz s.ws
-abbrev rs_89 : List St := ((enumerateSublists inpw_89).filter (okRoot 0x3ffffffffffffffffffffffffffffffffffffff 0x820820820820820820820 0x9649248e38a38a28a1860 10)).map (fun l => ⟨0, Nat.sub 0x9649248e38a38a28a1860 (sumC l), l⟩)
-abbrev listedRoots_89 : List St := rootsFromMasks inpw_89 0x9649248e38a38a28a1860 [975, 983, 987, 989, 990, 991]
-
-def lanes_91 : List (ℕ × ℕ) := [(0x3ef80fbe, 10), (0xf3cf00f3c, 10)]
-def inpw_91 : List W := mkInpw 67628437438 476578600 lanes_91
-abbrev fn_91 (k nu : ℕ) (s : St) : Bool := !noptF 67628437438 476578600 67151858838 0x3fffffffffffffffffffffffffffffffffffff 2080 k nu s.ls s.pz s.ws
-abbrev rs_91 : List St := ((enumerateSublists inpw_91).filter (okRoot 0x3fffffffffffffffffffffffffffffffffffff 2080 2080 10)).map (fun l => ⟨0, Nat.sub 2080 (sumC l), l⟩)
-abbrev listedRoots_91 : List St := rootsFromMasks inpw_91 2080 [975]
-
-def lanes_92 : List (ℕ × ℕ) := [(0xbaebae02e, 10), (0x3cf3c03c, 9)]
-def inpw_92 : List W := mkInpw 67628687422 476659752 lanes_92
-abbrev fn_92 (k nu : ℕ) (s : St) : Bool := !noptF 67628687422 476659752 67152027670 0x3fffffffffffffffffffffffffffffffffffff 2080 k nu s.ls s.pz s.ws
-abbrev rs_92 : List St := ((enumerateSublists inpw_92).filter (okRoot 0x3fffffffffffffffffffffffffffffffffffff 2080 2144 10)).map (fun l => ⟨0, Nat.sub 2144 (sumC l), l⟩)
-abbrev listedRoots_92 : List St := rootsFromMasks inpw_92 2144 [751]
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
@@ -5894,7 +7867,7 @@ lemma chk_16 : checkNode 249660 82728 166932 68719476735 32 33 7 lanes_16 inpw_1
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 lemma ok_16 : listedRoots_16.all (fn_16 7 1) = true :=
-  all_of_pieces listedRoots_16 (fn_16 7 1) [19, 1] ⟨by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
+  all_of_pieces listedRoots_16 (fn_16 7 1) [19, 1] ⟨by decide +kernel, by decide +kernel, finishedPieces (by decide +kernel)⟩
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
@@ -5922,18 +7895,6 @@ lemma ok_18 : listedRoots_18.all (fn_18 6 1) = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-lemma roots_21 : rs_21 = listedRoots_21 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_21 : checkNode 13847860 4276512 9571348 34359738367 32 32 6 lanes_21 inpw_21 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_21 : listedRoots_21.all (fn_21 6 1) = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
 lemma roots_22 : rs_22 = listedRoots_22 := by decide +kernel
 
 set_option maxRecDepth 100000 in
@@ -5943,18 +7904,6 @@ lemma chk_22 : checkNode 14110773 4542497 9568276 34359738367 32 32 6 lanes_22 i
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 lemma ok_22 : listedRoots_22.all (fn_22 6 1) = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_25 : rs_25 = listedRoots_25 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_25 : checkNode 15978240 6374144 9604096 68719476735 32 32 6 lanes_25 inpw_25 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_25 : listedRoots_25.all (fn_25 6 1) = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
@@ -6007,67 +7956,6 @@ lemma ok_37 : listedRoots_37.all (fn_37 5 1) = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-lemma roots_38 : rs_38 = listedRoots_38 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_38 : checkNode 253821 86889 166932 0x3fffffffffffff 32 32 8 lanes_38 inpw_38 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_38 : listedRoots_38.all (fn_38 8 1) = true :=
-  all_of_pieces listedRoots_38 (fn_38 8 1) [3, 1] ⟨by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_40 : rs_40 = listedRoots_40 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_40 : checkNode 477218588 476136200 1082388 0x3ffffffffffff 32 32 7 lanes_40 inpw_40 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_40 : listedRoots_40.all (fn_40 7 1) = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_41 : rs_41 = listedRoots_41 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_41 : checkNode 886263092 339820832 546442260 0xffffffffffffff 32 32 7 lanes_41 inpw_41 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_41 : listedRoots_41.all (fn_41 7 1) = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_42 : rs_42 = listedRoots_42 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_42 : checkNode 1040441406 469844008 570597398 0xffffffffffffff 32 32 7 lanes_42 inpw_42 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_42 : listedRoots_42.all (fn_42 7 1) = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_44 : rs_44 = listedRoots_44 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_44 : checkNode 30072227612 6374152 30065853460 0xffffffffffffff 32 32 7 lanes_44 inpw_44 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_44 : listedRoots_44.all (fn_44 7 1) = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
 lemma roots_45 : rs_45 = listedRoots_45 := by decide +kernel
 
 set_option maxRecDepth 100000 in
@@ -6092,34 +7980,6 @@ lemma ok_47 : listedRoots_47.all (fn_47 7 1) = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-lemma roots_49 : rs_49 = listedRoots_49 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_49 : checkNode 7722845 6640457 1082388 0x7fffffffffffff 32 32 7 lanes_49 inpw_49 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_49 : listedRoots_49.all (fn_49 7 1) = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_52 : rs_52 = listedRoots_52 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_52 : checkNode 15978300 6374184 9604116 0xffffffffffffffff 0x820820820820820820820 0x8e38e38e38e28a28a2861 9 lanes_52 inpw_52 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_52 : listedRoots_52.all (fn_52 9 1) = true :=
-  all_of_pieces listedRoots_52 (fn_52 9 1) [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1] (by
-    simp only [PieceProofs]
-    repeat' apply And.intro
-    all_goals decide +kernel)
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
 lemma roots_53 : rs_53 = listedRoots_53 := by decide +kernel
 
 set_option maxRecDepth 100000 in
@@ -6141,7 +8001,7 @@ lemma chk_54 : checkNode 511305600 476660480 34645120 0xfffffffffffffff 34905131
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 lemma ok_54 : listedRoots_54.all (fn_54 8 1) = true :=
-  all_of_pieces listedRoots_54 (fn_54 8 1) [9, 16] ⟨by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
+  all_of_pieces listedRoots_54 (fn_54 8 1) [9, 16] ⟨by decide +kernel, by decide +kernel, finishedPieces (by decide +kernel)⟩
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
@@ -6154,20 +8014,7 @@ lemma chk_55 : checkNode 783999022 203964456 580034566 0x7fffffffffffffff 349051
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 lemma ok_55 : listedRoots_55.all (fn_55 8 1) = true :=
-  all_of_pieces listedRoots_55 (fn_55 8 1) [11, 13, 1] ⟨by decide +kernel, by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_56 : rs_56 = listedRoots_56 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_56 : checkNode 920128950 340263200 579865750 0xfffffffffffffff 2233928386592 2442268383393 8 lanes_56 inpw_56 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_56 : listedRoots_56.all (fn_56 8 1) = true :=
-  all_of_pieces listedRoots_56 (fn_56 8 1) [16, 8, 1] ⟨by decide +kernel, by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
+  all_of_pieces listedRoots_55 (fn_55 8 1) [11, 13, 1] ⟨by decide +kernel, by decide +kernel, by decide +kernel, finishedPieces (by decide +kernel)⟩
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
@@ -6180,19 +8027,7 @@ lemma chk_57 : checkNode 1006882620 469844776 537037844 0x7fffffffffffffff 32 32
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 lemma ok_57 : listedRoots_57.all (fn_57 8 1) = true :=
-  all_of_pieces listedRoots_57 (fn_57 8 1) [3, 2] ⟨by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_58 : rs_58 = listedRoots_58 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_58 : checkNode 1022365500 476054312 546311188 0x7fffffffffffffff 32 32 7 lanes_58 inpw_58 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_58 : listedRoots_58.all (fn_58 7 1) = true := by decide +kernel
+  all_of_pieces listedRoots_57 (fn_57 8 1) [3, 2] ⟨by decide +kernel, by decide +kernel, finishedPieces (by decide +kernel)⟩
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
@@ -6232,134 +8067,6 @@ lemma ok_64 : listedRoots_64.all (fn_64 7 1) = true := by decide +kernel
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-lemma roots_66 : rs_66 = listedRoots_66 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_66 : checkNode 30541989660 476136200 30065853460 0xffffffffffffffffffff 32 32 8 lanes_66 inpw_66 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_66 : listedRoots_66.all (fn_66 8 1) = true :=
-  all_of_pieces listedRoots_66 (fn_66 8 1) [3, 1] ⟨by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_67 : rs_67 = listedRoots_67 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_67 : checkNode 16244605 6640489 9604116 0xffffffffffffffffffffffff 0x20820820820820820820820820820 0x249249249248e38e38e28a38a1860 10 lanes_67 inpw_67 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_67 : listedRoots_67.all (fn_67 10 1) = true :=
-  all_of_pieces listedRoots_67 (fn_67 10 1) [1, 1, 1, 1, 1] ⟨Branch67_0.doneRoot, by decide +kernel, Branch67_2.doneRoot, by decide +kernel, Branch67_4.doneRoot, by simp only [PieceProofs] <;> decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_68 : rs_68 = listedRoots_68 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_68 : checkNode 16510910 6898472 9612438 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820 0x9249249249238e38e38a29238e1860 10 lanes_68 inpw_68 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_68 : listedRoots_68.all (fn_68 10 1) = true :=
-  all_of_pieces listedRoots_68 (fn_68 10 1) [1, 1, 1, 1, 1] ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_69 : rs_69 = listedRoots_69 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_69 : checkNode 511305630 476660488 34645142 0x7ffffffffffffffffffffffff 0x820820820820820820820820 0x8e38e38a28a28e38a28a1860 9 lanes_69 inpw_69 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_69 : listedRoots_69.all (fn_69 9 1) = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_70 : rs_70 = listedRoots_70 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_70 : checkNode 784001966 203965224 580036742 0x7ffffffffffffffffffffffff 0x820820820820820820 0x9238e38a28e38a2820 9 lanes_70 inpw_70 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_70 : listedRoots_70.all (fn_70 9 1) = true :=
-  all_of_pieces listedRoots_70 (fn_70 9 1) [1, 1, 1, 1, 1] ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_71 : rs_71 = listedRoots_71 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_71 : checkNode 1022611260 476136232 546475028 0x7ffffffffffffffffffffffff 0x820820820820820820820820820820820820 0x8e49248e39239248e38e28a38e38a28a1860 10 lanes_71 inpw_71 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_71 : listedRoots_71.all (fn_71 10 1) = true :=
-  all_of_pieces listedRoots_71 (fn_71 10 1) [1, 1, 1, 1, 1] ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_72 : rs_72 = listedRoots_72 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_72 : checkNode 1023663997 486626153 537037844 0x7ffffffffffffffffffffff 0x20820820820820820 0x238e38e38a18a2820 9 lanes_72 inpw_72 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_72 : listedRoots_72.all (fn_72 9 1) = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_73 : rs_73 = listedRoots_73 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_73 : checkNode 1040445374 469844776 570600598 0x7ffffffffffffffffffffffff 0x820820820820820820 0x8e28e38e38a2861860 9 lanes_73 inpw_73 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_73 : listedRoots_73.all (fn_73 9 1) = true :=
-  all_of_pieces listedRoots_73 (fn_73 9 1) [2, 2, 1] ⟨by decide +kernel, by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_74 : rs_74 = listedRoots_74 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_74 : checkNode 1056444350 476578600 579865750 0xfffffffffffffffffffffffff 32 32 9 lanes_74 inpw_74 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_74 : listedRoots_74.all (fn_74 9 1) = true :=
-  all_of_pieces listedRoots_74 (fn_74 9 1) [4, 1] ⟨by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_75 : rs_75 = listedRoots_75 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_75 : checkNode 1056694334 476659752 580034582 0xfffffffffffffffffffffffff 32 32 9 lanes_75 inpw_75 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_75 : listedRoots_75.all (fn_75 9 1) = true :=
-  all_of_pieces listedRoots_75 (fn_75 9 1) [2, 3] ⟨by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
 lemma roots_76 : rs_76 = listedRoots_76 := by decide +kernel
 
 set_option maxRecDepth 100000 in
@@ -6369,7 +8076,7 @@ lemma chk_76 : checkNode 32723560320 476660480 32246899840 0xfffffffffffffffffff
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 lemma ok_76 : listedRoots_76.all (fn_76 9 1) = true :=
-  all_of_pieces listedRoots_76 (fn_76 9 1) [3, 1, 1] ⟨by decide +kernel, by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
+  all_of_pieces listedRoots_76 (fn_76 9 1) [3, 1, 1] ⟨by decide +kernel, by decide +kernel, by decide +kernel, finishedPieces (by decide +kernel)⟩
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
@@ -6382,23 +8089,7 @@ lemma chk_77 : checkNode 50176122926 203964456 49972158470 0x7ffffffffffffffffff
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 lemma ok_77 : listedRoots_77.all (fn_77 9 1) = true :=
-  all_of_pieces listedRoots_77 (fn_77 9 1) [3, 1, 1] ⟨by decide +kernel, by decide +kernel, Branch77_4.doneRoot, by simp only [PieceProofs] <;> decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_79 : rs_79 = listedRoots_79 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_79 : checkNode 65446874940 476054312 64970820628 0x7ffffffffffffffffffffffff 0x20820820820820820 0x248e38e28a2861861 9 lanes_79 inpw_79 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_79 : listedRoots_79.all (fn_79 9 1) = true :=
-  all_of_pieces listedRoots_79 (fn_79 9 1) [6, 3, 4, 1, 4, 3, 3, 1, 5] (by
-    simp only [PieceProofs]
-    repeat' apply And.intro
-    all_goals decide +kernel)
+  all_of_pieces listedRoots_77 (fn_77 9 1) [3, 1, 1] ⟨by decide +kernel, by decide +kernel, Branch77_4.doneRoot, finishedPieces (by decide +kernel)⟩
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
@@ -6411,128 +8102,10 @@ lemma chk_80 : checkNode 65447116860 476135464 64970981396 0x7ffffffffffffffffff
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
 lemma ok_80 : listedRoots_80.all (fn_80 9 1) = true :=
-  all_of_pieces listedRoots_80 (fn_80 9 1) [4, 1] ⟨by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_81 : rs_81 = listedRoots_81 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_81 : checkNode 66521665405 1560281961 64961383444 0x7ffffffffffffffffffffffff 32 32 8 lanes_81 inpw_81 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_81 : listedRoots_81.all (fn_81 8 1) = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_83 : rs_83 = listedRoots_83 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_83 : checkNode 31632775005 1566921545 30065853460 0xffffffffffffffffffffffffffffffff 32 32 9 lanes_83 inpw_83 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_83 : listedRoots_83.all (fn_83 9 1) = true :=
-  all_of_pieces listedRoots_83 (fn_83 9 1) [1, 3, 3] ⟨by decide +kernel, by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_84 : rs_84 = listedRoots_84 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_84 : checkNode 32723560350 476660488 32246899862 0x7fffffffffffffffffffffffffffffffffff 2080 2080 10 lanes_84 inpw_84 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_84 : listedRoots_84.all (fn_84 10 1) = true :=
-  by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_85 : rs_85 = listedRoots_85 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_85 : checkNode 50176125870 203965224 49972160646 0x7fffffffffffffffffffffffffffffffff 2080 2080 10 lanes_85 inpw_85 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_85 : listedRoots_85.all (fn_85 10 1) = true :=
-  by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_87 : rs_87 = listedRoots_87 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_87 : checkNode 1056698302 476660520 580037782 0xfffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820 0x238e59659249238a28638a28a28a1861861820 11 lanes_87 inpw_87 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_87 : listedRoots_87.all (fn_87 11 1) = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_88 : rs_88 = listedRoots_88 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_88 : checkNode 66521915261 1560367977 64961547284 0x3ffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820 0x249249249638e38a2862861820 10 lanes_88 inpw_88 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_88 : listedRoots_88.all (fn_88 10 1) = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_89 : rs_89 = listedRoots_89 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_89 : checkNode 66537656189 1566835561 64970820628 0x3ffffffffffffffffffffffffffffffffffffff 0x820820820820820820820 0x9649248e38a38a28a1860 10 lanes_89 inpw_89 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_89 : listedRoots_89.all (fn_89 10 1) = true :=
-  all_of_pieces listedRoots_89 (fn_89 10 1) [1, 1, 1, 1, 1, 1] (by
-    simp only [PieceProofs]
-    repeat' apply And.intro
-    all_goals decide +kernel)
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_91 : rs_91 = listedRoots_91 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_91 : checkNode 67628437438 476578600 67151858838 0x3fffffffffffffffffffffffffffffffffffff 2080 2080 10 lanes_91 inpw_91 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_91 : listedRoots_91.all (fn_91 10 1) = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma roots_92 : rs_92 = listedRoots_92 := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma chk_92 : checkNode 67628687422 476659752 67152027670 0x3fffffffffffffffffffffffffffffffffffff 2080 2144 10 lanes_92 inpw_92 = true := by decide +kernel
-
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma ok_92 : listedRoots_92.all (fn_92 10 1) = true := by decide +kernel
+  all_of_pieces listedRoots_80 (fn_80 9 1) [4, 1] ⟨by decide +kernel, by decide +kernel, finishedPieces (by decide +kernel)⟩
 
 lemma sub_15 : SubRefute 47244643116 4 1 :=
   prove_submat chk_15 (ball_nil) ((congrArg (fun states : List St => states.all (fn_15 4 1)) roots_15).trans ok_15)
-
-lemma relabel_58254_4 : SubRefute 58254 4 1 :=
-  transfer_subRefute [(1,32),(1,29),(1,26),(1,23),(1,20),(1,17),(1,14),(1,5),(1,4),(3,8),(7,33),(7,30),(7,27),(7,24),(7,21),(7,18),(7,15),(7,11),(7,10),(13,35),(13,34),(13,31),(13,28),(13,25),(13,22),(13,19),(13,16)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
 
 lemma sub_0 : SubRefute 116508 5 1 :=
   prove_submat chk_0 (ball_nil) ((congrArg (fun states : List St => states.all (fn_0 5 1)) roots_0).trans ok_0)
@@ -6540,23 +8113,11 @@ lemma sub_0 : SubRefute 116508 5 1 :=
 lemma sub_27 : SubRefute 469878556 6 1 :=
   prove_submat chk_27 (ball_cons sub_0 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_27 6 1)) roots_27).trans ok_27)
 
-lemma relabel_120669_6 : SubRefute 120669 6 1 :=
-  transfer_subRefute [(0,28),(0,25),(0,22),(0,19),(0,13),(0,7),(0,5),(0,1),(2,10),(3,16),(6,26),(6,23),(6,20),(6,17),(6,11),(9,14),(12,27),(12,24),(12,21),(12,18)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_27
-
 lemma sub_45 : SubRefute 30534649628 7 1 :=
   prove_submat chk_45 (ball_cons sub_27 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_45 7 1)) roots_45).trans ok_45)
 
-lemma relabel_128991_7 : SubRefute 128991 7 1 :=
-  transfer_subRefute [(0,28),(0,22),(0,13),(0,33),(0,30),(0,24),(0,18),(0,6),(0,26),(0,20),(0,11),(0,1),(0,34),(0,31),(0,25),(0,19),(0,7),(0,32),(0,29),(0,23),(0,17),(0,5),(2,10),(3,16),(9,14),(12,27),(12,21)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_45
-
 lemma relabel_183084_5 : SubRefute 183084 5 1 :=
   transfer_subRefute [(2,15),(3,14),(4,5),(4,16),(4,17),(8,9),(10,11)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_0
-
-lemma relabel_187245_6 : SubRefute 187245 6 1 :=
-  transfer_subRefute [(0,27),(0,24),(0,21),(0,18),(0,12),(0,28),(0,25),(0,22),(0,19),(0,13),(0,7),(0,5),(0,3),(0,9),(0,8),(0,14),(0,16),(0,11),(0,2),(0,15),(0,10),(0,6),(0,26),(0,23),(0,20),(0,17),(0,4),(0,1)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_27
-
-lemma relabel_195567_7 : SubRefute 195567 7 1 :=
-  transfer_subRefute [(0,27),(0,21),(0,12),(0,28),(0,22),(0,13),(0,34),(0,31),(0,25),(0,19),(0,7),(0,32),(0,29),(0,23),(0,17),(0,4),(1,33),(1,30),(1,24),(1,18),(1,6),(1,26),(1,20),(1,11),(1,2),(1,15),(1,10),(3,9),(3,8),(3,14),(3,16),(3,5)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_45
 
 lemma sub_2 : SubRefute 216372 5 1 :=
   prove_submat chk_2 (ball_nil) ((congrArg (fun states : List St => states.all (fn_2 5 1)) roots_2).trans ok_2)
@@ -6567,59 +8128,17 @@ lemma relabel_13844532_5 : SubRefute 13844532 5 1 :=
 lemma sub_22 : SubRefute 14110773 6 1 :=
   prove_submat chk_22 (ball_cons relabel_13844532_5 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_22 6 1)) roots_22).trans ok_22)
 
-lemma relabel_220533_6 : SubRefute 220533 6 1 :=
-  transfer_subRefute [(2,4),(6,18),(6,10),(6,20),(6,13),(6,8),(6,22),(6,19),(6,11),(6,23),(6,21),(6,15),(6,9),(6,7),(14,16)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_22
-
-lemma relabel_233016_5 : SubRefute 233016 5 1 :=
-  transfer_subRefute [(2,3),(2,14),(2,15),(4,17),(5,16),(8,9),(10,11)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_2
-
-lemma relabel_237177_6 : SubRefute 237177 6 1 :=
-  transfer_subRefute [(0,12),(2,3),(2,16),(2,5),(2,14),(2,9),(2,22),(2,19),(2,11),(2,20),(2,13),(2,8),(2,7),(2,6),(2,18),(2,10),(2,23),(2,21),(2,15),(2,4),(2,17)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_22
-
 lemma sub_16 : SubRefute 249660 7 1 :=
   prove_submat chk_16 (ball_cons relabel_183084_5 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_16 7 1)) roots_16).trans ok_16)
-
-lemma sub_38 : SubRefute 253821 8 1 :=
-  prove_submat chk_38 (ball_cons sub_16 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_38 8 1)) roots_38).trans ok_38)
 
 lemma sub_10 : SubRefute 647495718 4 1 :=
   prove_submat chk_10 (ball_nil) ((congrArg (fun states : List St => states.all (fn_10 4 1)) roots_10).trans ok_10)
 
-lemma relabel_9963942_4 : SubRefute 9963942 4 1 :=
-  transfer_subRefute [(7,25),(7,21),(7,16),(7,13),(7,10),(7,8),(7,26),(7,22),(7,17),(7,14),(7,11),(7,29),(7,28),(7,27),(7,24),(7,18),(7,15),(7,12),(7,9)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_10
-
 lemma sub_31 : SubRefute 783810606 5 1 :=
   prove_submat chk_31 (ball_cons sub_10 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_31 5 1)) roots_31).trans ok_31)
 
-lemma relabel_10226151_5 : SubRefute 10226151 5 1 :=
-  transfer_subRefute [(0,3),(1,2),(6,21),(6,14),(6,10),(6,7),(6,20),(6,25),(6,17),(6,13),(6,9),(8,19),(8,26),(8,18),(8,27),(8,22),(8,15),(8,11),(8,23),(8,29),(8,28),(8,24),(8,16),(8,12)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_31
-
-lemma relabel_12061614_5 : SubRefute 12061614 5 1 :=
-  transfer_subRefute [(1,2),(7,20),(7,25),(7,17),(7,13),(7,9),(7,21),(7,27),(7,22),(7,15),(7,11),(7,23),(7,29),(7,28),(7,24),(7,16),(7,12),(7,8),(7,19),(7,26),(7,18),(7,14),(7,10)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_31
-
-lemma relabel_13634868_4 : SubRefute 13634868 4 1 :=
-  transfer_subRefute [(1,3),(1,4),(1,2),(8,19),(8,16),(8,13),(8,10),(8,20),(8,25),(8,21),(8,17),(8,14),(8,11),(8,23),(8,29),(8,28),(8,27),(8,24),(8,18),(8,15),(8,12),(8,9),(22,26)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_10
-
-lemma relabel_13897077_5 : SubRefute 13897077 5 1 :=
-  transfer_subRefute [(0,3),(0,4),(0,2),(0,1),(6,21),(6,15),(6,11),(6,23),(6,29),(6,28),(6,24),(6,16),(6,12),(6,8),(6,19),(6,14),(6,10),(6,20),(6,25),(6,17),(6,13),(6,9),(6,7),(18,27),(18,22),(18,26)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_31
-
-lemma relabel_15732540_5 : SubRefute 15732540 5 1 :=
-  transfer_subRefute [(1,4),(1,2),(8,19),(8,15),(8,11),(8,23),(8,29),(8,28),(8,24),(8,16),(8,12),(9,21),(9,27),(9,22),(9,26),(9,18),(9,14),(9,10),(9,20),(9,25),(9,17),(9,13)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_31
-
-lemma relabel_3727374_5 : SubRefute 3727374 5 1 :=
-  transfer_subRefute [(1,10),(1,13),(1,4),(2,11),(2,15),(3,8),(3,9),(3,12),(3,18),(3,21),(3,14),(3,5),(16,19),(17,20)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_2
-
-lemma relabel_3993615_6 : SubRefute 3993615 6 1 :=
-  transfer_subRefute [(0,18),(0,12),(1,20),(1,17),(1,15),(1,4),(2,23),(2,21),(2,16),(2,13),(3,22),(3,19),(3,14),(3,5)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_22
-
-lemma relabel_5857302_4 : SubRefute 5857302 4 1 :=
-  transfer_subRefute [(1,32),(1,29),(1,26),(1,23),(1,20),(1,11),(1,14),(1,5),(1,4),(1,33),(1,30),(1,27),(1,24),(1,21),(1,19),(1,8),(1,10),(1,13),(1,2),(1,35),(1,34),(1,31),(1,28),(1,25),(1,22),(1,9),(1,12),(1,15),(1,16),(1,3)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
 lemma relabel_7454748_5 : SubRefute 7454748 5 1 :=
   transfer_subRefute [(2,4),(8,11),(8,17),(8,20),(8,10),(8,13),(8,19),(8,22),(9,12),(9,18),(9,21),(14,16)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_0
-
-lemma relabel_7720989_6 : SubRefute 7720989 6 1 :=
-  transfer_subRefute [(0,28),(0,25),(0,22),(0,8),(0,7),(0,6),(0,5),(0,1),(2,4),(2,10),(2,12),(2,27),(2,24),(2,21),(2,14),(2,3),(2,16),(2,9),(2,11),(2,13),(2,17),(2,18),(2,26),(2,23),(2,20)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_27
 
 lemma relabel_3728256_5 : SubRefute 3728256 5 1 :=
   transfer_subRefute [(2,5),(2,11),(2,17),(2,20),(2,15),(3,6),(3,12),(3,18),(3,21),(3,14),(4,7),(4,10),(4,13),(8,9),(16,19)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_0
@@ -6627,62 +8146,11 @@ lemma relabel_3728256_5 : SubRefute 3728256 5 1 :=
 lemma sub_17 : SubRefute 3728270 6 1 :=
   prove_submat chk_17 (ball_cons relabel_3728256_5 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_17 6 1)) roots_17).trans ok_17)
 
-lemma relabel_7987230_6 : SubRefute 7987230 6 1 :=
-  transfer_subRefute [(2,13),(3,19),(4,7),(4,6),(4,5),(8,10),(8,12),(8,17),(8,18),(8,22),(8,9),(8,11),(8,16),(15,20)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_17
-
-lemma relabel_10117158_4 : SubRefute 10117158 4 1 :=
-  transfer_subRefute [(13,25),(13,21),(13,16),(13,14),(13,26),(13,22),(13,17),(13,29),(13,28),(13,27),(13,24),(13,18),(13,15)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_10
-
-lemma relabel_10383399_5 : SubRefute 10383399 5 1 :=
-  transfer_subRefute [(0,3),(1,2),(12,21),(12,14),(12,19),(12,26),(12,18),(12,27),(12,22),(12,15),(13,20),(13,25),(13,17),(13,23),(13,29),(13,28),(13,24),(13,16)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_31
-
-lemma relabel_11182122_4 : SubRefute 11182122 4 1 :=
-  transfer_subRefute [(1,2),(8,10),(8,13),(8,32),(8,29),(8,26),(8,23),(8,11),(8,14),(8,16),(8,17),(8,35),(8,34),(8,31),(8,28),(8,25),(8,22),(8,20),(8,19),(9,12),(9,15),(9,33),(9,30),(9,27),(9,24),(9,21)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
-lemma relabel_11714604_5 : SubRefute 11714604 5 1 :=
-  transfer_subRefute [(2,17),(2,4),(2,3),(2,14),(2,5),(2,16),(2,20),(2,11),(2,15),(8,9),(8,12),(8,18),(8,21),(10,13),(10,19),(10,22),(10,23)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_2
-
-lemma relabel_11980845_6 : SubRefute 11980845 6 1 :=
-  transfer_subRefute [(0,12),(2,17),(3,16),(3,15),(3,4),(5,14),(20,23),(21,22)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_22
-
-lemma sub_21 : SubRefute 13847860 6 1 :=
-  prove_submat chk_21 (ball_cons sub_2 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_21 6 1)) roots_21).trans ok_21)
-
-lemma relabel_12247086_6 : SubRefute 12247086 6 1 :=
-  transfer_subRefute [(1,20),(1,4),(3,14),(3,5),(3,8),(3,7),(3,6),(10,12),(10,15),(10,17),(10,11),(10,13),(10,23),(16,18),(16,19),(16,22),(16,21)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_21
-
-lemma relabel_13312050_5 : SubRefute 13312050 5 1 :=
-  transfer_subRefute [(1,4),(1,2),(8,9),(8,12),(8,18),(8,21),(8,23),(8,17),(8,11),(8,15),(8,20),(8,22),(8,14),(8,19),(8,16),(10,13)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_2
-
-lemma relabel_13578291_6 : SubRefute 13578291 6 1 :=
-  transfer_subRefute [(1,2),(12,18),(13,20),(13,19),(13,14),(16,22),(17,23)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_22
-
-lemma relabel_14377014_6 : SubRefute 14377014 6 1 :=
-  transfer_subRefute [(1,23),(1,4),(1,17),(1,2),(1,11),(1,13),(1,20),(1,10),(1,12),(1,15),(1,18),(1,19),(1,22),(1,16),(1,14),(1,8),(1,7),(1,6),(1,3)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_21
-
 lemma relabel_14909496_5 : SubRefute 14909496 5 1 :=
   transfer_subRefute [(2,5),(2,16),(2,3),(2,14),(2,20),(2,23),(2,10),(2,13),(2,19),(2,22),(2,9),(2,12),(2,18),(2,21),(2,8),(2,11),(2,17),(2,4),(2,15)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_0
 
-lemma relabel_15175737_6 : SubRefute 15175737 6 1 :=
-  transfer_subRefute [(0,27),(0,24),(0,21),(0,8),(0,7),(0,6),(0,5),(0,3),(0,9),(0,11),(0,13),(0,17),(0,4),(0,15),(0,10),(0,12),(0,28),(0,25),(0,22),(0,14),(0,18),(0,26),(0,23),(0,2),(0,1)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_27
-
-lemma relabel_15441978_6 : SubRefute 15441978 6 1 :=
-  transfer_subRefute [(1,2),(1,4),(1,20),(1,23),(1,15),(1,7),(1,6),(1,5),(1,14),(1,18),(1,22),(1,21),(1,9),(1,11),(1,16),(1,19),(1,3),(1,8),(1,10),(1,12),(1,17),(1,13)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_17
-
 lemma relabel_15974460_7 : SubRefute 15974460 7 1 :=
   transfer_subRefute [(2,4),(8,12),(8,20),(8,10),(8,18),(8,22),(9,13),(9,21),(11,19),(11,23),(14,16)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_16
-
-lemma relabel_16240701_8 : SubRefute 16240701 8 1 :=
-  transfer_subRefute [(2,4),(6,7),(6,13),(6,22),(6,8),(6,18),(9,19),(9,23),(9,11),(9,21),(10,20),(14,16)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_38
-
-lemma relabel_3994560_6 : SubRefute 3994560 6 1 :=
-  transfer_subRefute [(2,5),(2,11),(2,13),(2,4),(2,7),(3,6),(3,26),(3,23),(3,20),(3,15),(3,10),(3,12),(3,28),(3,25),(3,22),(3,19),(8,14),(8,16),(8,17),(8,18),(8,27),(8,24),(8,21),(8,9)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_27
-
-lemma relabel_5858688_5 : SubRefute 5858688 5 1 :=
-  transfer_subRefute [(2,5),(2,11),(2,17),(2,20),(2,15),(2,19),(2,16),(2,8),(2,3),(2,6),(2,12),(2,18),(2,21),(2,22),(2,14),(2,9),(2,13),(2,10),(4,7)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_0
-
-lemma relabel_6124992_6 : SubRefute 6124992 6 1 :=
-  transfer_subRefute [(2,5),(2,11),(2,13),(3,6),(3,28),(3,25),(3,22),(3,9),(3,12),(3,26),(3,23),(3,20),(3,15),(3,17),(3,18),(3,27),(3,24),(3,21),(3,19),(4,7),(8,16)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_27
 
 lemma sub_5 : SubRefute 7456512 5 1 :=
   prove_submat chk_5 (ball_nil) ((congrArg (fun states : List St => states.all (fn_5 5 1)) roots_5).trans ok_5)
@@ -6693,56 +8161,8 @@ lemma sub_18 : SubRefute 7456540 6 1 :=
 lemma relabel_7989120_6 : SubRefute 7989120 6 1 :=
   transfer_subRefute [(2,5),(2,11),(2,13),(2,4),(2,7),(3,6),(3,12),(3,17),(3,18),(3,19),(8,14),(8,16),(8,22),(8,21),(8,9),(10,20),(10,15)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_18
 
-lemma sub_40 : SubRefute 477218588 7 1 :=
-  prove_submat chk_40 (ball_cons sub_18 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_40 7 1)) roots_40).trans ok_40)
-
-lemma relabel_8255424_7 : SubRefute 8255424 7 1 :=
-  transfer_subRefute [(2,5),(2,11),(2,12),(2,28),(2,25),(2,19),(2,3),(2,6),(2,26),(2,23),(2,17),(2,13),(2,4),(2,7),(8,14),(8,16),(8,22),(8,21),(8,9),(10,20),(10,15),(18,27),(18,24)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_40
-
-lemma relabel_11717376_4 : SubRefute 11717376 4 1 :=
-  transfer_subRefute [(2,4),(2,7),(2,13),(2,16),(2,17),(2,32),(2,29),(2,26),(2,23),(2,35),(2,34),(2,31),(2,28),(2,25),(2,22),(2,20),(2,11),(2,33),(2,30),(2,27),(2,24),(2,21),(2,5),(2,10),(2,14),(2,8),(2,9),(2,3),(2,6),(2,12),(2,15)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
-lemma relabel_12516288_7 : SubRefute 12516288 7 1 :=
-  transfer_subRefute [(2,5),(2,11),(2,32),(2,29),(2,23),(2,33),(2,30),(2,24),(2,18),(2,27),(2,21),(2,9),(2,8),(2,14),(2,16),(2,13),(2,4),(2,7),(3,6),(3,26),(3,20),(3,15),(3,10),(3,12),(3,28),(3,22),(3,17),(3,34),(3,31),(3,25),(3,19)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_45
-
-lemma relabel_13847808_4 : SubRefute 13847808 4 1 :=
-  transfer_subRefute [(2,4),(2,7),(2,13),(2,16),(2,3),(2,6),(2,12),(2,15),(2,17),(2,33),(2,30),(2,27),(2,24),(2,21),(2,20),(2,11),(2,32),(2,29),(2,26),(2,23),(2,35),(2,34),(2,31),(2,28),(2,25),(2,22),(2,5),(2,10),(9,14)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
-lemma relabel_14646720_7 : SubRefute 14646720 7 1 :=
-  transfer_subRefute [(2,5),(2,11),(2,34),(2,31),(2,25),(2,19),(2,3),(2,6),(2,28),(2,22),(2,9),(2,12),(2,26),(2,20),(2,15),(2,13),(4,7),(8,16),(17,32),(17,29),(17,23),(17,33),(17,30),(17,24),(17,18),(17,27),(17,21)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_45
-
-lemma relabel_14913024_4 : SubRefute 14913024 4 1 :=
-  transfer_subRefute [(2,4),(2,7),(2,13),(2,16),(2,5),(2,10),(3,6),(3,12),(3,15),(3,11),(3,32),(3,29),(3,26),(3,23),(3,33),(3,30),(3,27),(3,24),(3,21),(3,9),(3,8),(3,14),(3,17),(3,35),(3,34),(3,31),(3,28),(3,25),(3,22)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
 lemma sub_37 : SubRefute 47256177452 5 1 :=
   prove_submat chk_37 (ball_cons sub_15 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_37 5 1)) roots_37).trans ok_37)
-
-lemma relabel_15445632_5 : SubRefute 15445632 5 1 :=
-  transfer_subRefute [(2,4),(2,7),(2,20),(2,17),(2,35),(2,34),(2,31),(2,28),(2,25),(2,19),(2,21),(2,9),(2,8),(2,13),(2,23),(2,33),(2,30),(2,27),(2,24),(2,18),(2,16),(2,5),(2,10),(3,6),(3,12),(3,14),(3,15),(3,11),(3,32),(3,29),(3,26),(3,22)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_37
-
-lemma sub_25 : SubRefute 15978240 6 1 :=
-  prove_submat chk_25 (ball_cons sub_5 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_25 6 1)) roots_25).trans ok_25)
-
-lemma sub_44 : SubRefute 30072227612 7 1 :=
-  prove_submat chk_44 (ball_cons sub_18 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_44 7 1)) roots_44).trans ok_44)
-
-lemma relabel_16510848_7 : SubRefute 16510848 7 1 :=
-  transfer_subRefute [(2,5),(2,11),(2,32),(2,29),(2,26),(2,23),(2,33),(2,30),(2,27),(2,24),(2,18),(2,17),(2,34),(2,31),(2,28),(2,25),(2,19),(2,3),(2,6),(2,12),(2,13),(2,4),(2,7),(8,14),(8,16),(8,22),(8,21),(8,9),(10,20),(10,15)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_44
-
-lemma sub_66 : SubRefute 30541989660 8 1 :=
-  prove_submat chk_66 (ball_cons sub_40 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_66 8 1)) roots_66).trans ok_66)
-
-lemma relabel_16777152_8 : SubRefute 16777152 8 1 :=
-  transfer_subRefute [(2,5),(2,11),(2,32),(2,29),(2,23),(2,33),(2,30),(2,24),(2,12),(2,28),(2,19),(2,3),(2,6),(2,26),(2,17),(2,34),(2,31),(2,25),(2,13),(2,4),(2,7),(8,14),(8,16),(8,22),(8,21),(8,9),(10,20),(10,15),(18,27)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_66
-
-lemma sub_49 : SubRefute 7722845 7 1 :=
-  prove_submat chk_49 (ball_cons sub_18 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_49 7 1)) roots_49).trans ok_49)
-
-lemma relabel_11184810_5 : SubRefute 11184810 5 1 :=
-  transfer_subRefute [(1,2),(7,20),(7,16),(7,14),(7,13),(7,32),(7,29),(7,26),(7,22),(7,17),(7,35),(7,34),(7,31),(7,28),(7,25),(7,19),(7,8),(9,21),(11,23),(15,33),(15,30),(15,27),(15,24),(15,18)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_37
-
-lemma relabel_11717420_6 : SubRefute 11717420 6 1 :=
-  transfer_subRefute [(1,4),(1,5),(1,19),(1,22),(1,23),(2,20),(3,21),(7,10),(7,11),(13,16),(13,17)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_17
 
 lemma relabel_749912108_6 : SubRefute 749912108 6 1 :=
   transfer_subRefute [(1,4),(1,5),(1,19),(1,25),(1,28),(1,29),(1,7),(1,10),(1,16),(1,23),(2,20),(3,21),(8,11),(8,17),(8,13),(8,22),(8,26),(9,12),(9,18),(9,24),(9,27)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_17
@@ -6759,221 +8179,38 @@ lemma relabel_738377772_5 : SubRefute 738377772 5 1 :=
 lemma sub_55 : SubRefute 783999022 8 1 :=
   prove_submat chk_55 (ball_cons relabel_749912108_6 (ball_cons relabel_238608398_6 (ball_cons relabel_238608384_5 (ball_cons relabel_738377772_5 (ball_cons sub_31 (ball_cons sub_10 (ball_nil))))))) ((congrArg (fun states : List St => states.all (fn_55 8 1)) roots_55).trans ok_55)
 
-lemma relabel_12250030_8 : SubRefute 12250030 8 1 :=
-  transfer_subRefute [(7,25),(7,16),(7,9),(7,27),(7,22),(7,11),(7,29),(7,28),(7,24),(7,12),(7,8),(7,26),(7,18),(7,10)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_55
-
-lemma relabel_886050100_6 : SubRefute 886050100 6 1 :=
-  transfer_subRefute [(14,15),(14,18),(14,24),(14,27),(14,29),(14,17),(14,21),(14,26),(16,19),(16,25),(16,28)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_21
-
-lemma sub_58 : SubRefute 1022365500 7 1 :=
-  prove_submat chk_58 (ball_cons relabel_886050100_6 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_58 7 1)) roots_58).trans ok_58)
-
-lemma relabel_14114165_7 : SubRefute 14114165 7 1 :=
-  transfer_subRefute [(0,3),(0,1),(6,9),(6,7),(12,27),(12,19),(12,14),(12,26),(12,18),(12,21),(12,15),(12,13),(16,28),(16,24),(17,29),(17,25)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_58
-
-lemma relabel_920125494_6 : SubRefute 920125494 6 1 :=
-  transfer_subRefute [(1,11),(1,13),(1,18),(1,26),(1,22),(1,14),(1,19),(1,8),(1,7),(1,6),(1,3),(2,23),(4,17),(4,25),(4,10),(4,12),(4,15),(4,21),(4,27),(4,29),(16,24),(16,28)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_21
-
 lemma relabel_374867328_5 : SubRefute 374867328 5 1 :=
   transfer_subRefute [(2,5),(2,11),(2,17),(2,23),(2,26),(2,9),(2,13),(2,19),(2,16),(2,22),(2,14),(2,20),(2,15),(2,21),(2,25),(2,10),(3,6),(3,12),(3,18),(3,24),(3,27),(3,28),(3,8),(4,7)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_0
-
-lemma relabel_872418612_5 : SubRefute 872418612 5 1 :=
-  transfer_subRefute [(14,15),(14,18),(14,21),(14,24),(14,27),(14,29),(14,17),(14,20),(14,23),(14,26),(16,19),(16,22),(16,25),(16,28)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_2
-
-lemma relabel_851968050_5 : SubRefute 851968050 5 1 :=
-  transfer_subRefute [(1,4),(1,2),(8,9),(8,12),(8,18),(8,24),(8,27),(8,29),(8,11),(8,15),(8,21),(8,26),(8,28),(10,13),(10,19),(10,16),(10,22),(10,14),(10,20),(10,25),(17,23)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_2
 
 lemma relabel_886046772_5 : SubRefute 886046772 5 1 :=
   transfer_subRefute [(2,4),(8,9),(8,12),(8,18),(8,24),(8,27),(8,29),(8,17),(8,23),(8,11),(8,15),(8,21),(8,26),(8,16),(8,22),(10,13),(10,19),(10,25),(10,28),(10,14),(10,20)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_2
 
-lemma sub_56 : SubRefute 920128950 8 1 :=
-  prove_submat chk_56 (ball_cons relabel_920125494_6 (ball_cons relabel_374867328_5 (ball_cons relabel_886050100_6 (ball_cons relabel_872418612_5 (ball_cons relabel_851968050_5 (ball_cons relabel_886046772_5 (ball_cons sub_10 (ball_nil)))))))) ((congrArg (fun states : List St => states.all (fn_56 8 1)) roots_56).trans ok_56)
-
-lemma relabel_14380470_8 : SubRefute 14380470 8 1 :=
-  transfer_subRefute [(13,25),(13,17),(13,29),(13,27),(13,21),(13,15),(14,26),(14,18),(16,28),(16,24)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_56
-
-lemma sub_74 : SubRefute 1056444350 9 1 :=
-  prove_submat chk_74 (ball_cons sub_56 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_74 9 1)) roots_74).trans ok_74)
-
-lemma relabel_14646775_9 : SubRefute 14646775 9 1 :=
-  transfer_subRefute [(0,3),(6,9),(12,27),(12,17),(12,29),(12,24),(12,14),(12,26),(12,16),(12,28),(12,18),(12,21),(12,13),(12,25),(12,15)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_74
-
-lemma relabel_14913080_6 : SubRefute 14913080 6 1 :=
-  transfer_subRefute [(1,4),(1,20),(1,23),(1,7),(1,10),(1,2),(1,5),(1,19),(1,22),(1,8),(1,11),(3,21),(3,9),(13,16),(13,14),(13,17)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_17
-
-lemma sub_52 : SubRefute 15978300 9 1 :=
-  prove_submat chk_52 (ball_cons relabel_15974460_7 (ball_cons sub_16 (ball_cons relabel_11717420_6 (ball_cons relabel_14913080_6 (ball_cons sub_18 (ball_cons sub_21 (ball_cons sub_25 (ball_cons sub_5 (ball_cons relabel_13844532_5 (ball_cons relabel_7454748_5 (ball_cons sub_2 (ball_cons sub_0 (ball_cons relabel_14909496_5 (ball_cons relabel_183084_5 (ball_nil))))))))))))))) ((congrArg (fun states : List St => states.all (fn_52 9 1)) roots_52).trans ok_52)
-
-lemma sub_67 : SubRefute 16244605 10 1 :=
-  prove_submat chk_67 (ball_cons sub_52 (ball_cons relabel_16240701_8 (ball_cons sub_38 (ball_cons sub_49 (ball_cons sub_22 (ball_cons relabel_15974460_7 (ball_cons sub_16 (ball_cons relabel_14913080_6 (ball_cons sub_21 (ball_cons relabel_11717420_6 (ball_cons sub_18 (ball_cons sub_25 (ball_cons sub_5 (ball_cons relabel_14909496_5 (ball_cons relabel_13844532_5 (ball_cons relabel_7454748_5 (ball_cons sub_2 (ball_cons relabel_183084_5 (ball_cons sub_0 (ball_nil)))))))))))))))))))) ((congrArg (fun states : List St => states.all (fn_67 10 1)) roots_67).trans ok_67)
-
-lemma sub_68 : SubRefute 16510910 10 1 :=
-  prove_submat chk_68 (ball_cons sub_52 (ball_cons relabel_12250030_8 (ball_cons relabel_14380470_8 (ball_cons sub_17 (ball_cons relabel_7989120_6 (ball_cons relabel_3728256_5 (ball_cons sub_16 (ball_cons relabel_15974460_7 (ball_cons relabel_14913080_6 (ball_cons sub_21 (ball_cons relabel_11717420_6 (ball_cons sub_18 (ball_cons sub_25 (ball_cons sub_5 (ball_cons sub_2 (ball_cons relabel_183084_5 (ball_cons sub_0 (ball_cons relabel_14909496_5 (ball_cons relabel_13844532_5 (ball_cons relabel_7454748_5 (ball_nil))))))))))))))))))))) ((congrArg (fun states : List St => states.all (fn_68 10 1)) roots_68).trans ok_68)
-
-lemma relabel_889195893_6 : SubRefute 889195893 6 1 :=
-  transfer_subRefute [(2,4),(6,18),(6,19),(6,21),(6,25),(6,28),(6,14),(6,10),(6,20),(6,24),(6,12),(6,8),(6,22),(6,26),(6,16),(6,13),(6,9),(6,7),(11,23),(11,27),(11,29),(11,17),(11,15)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_22
-
 lemma relabel_1006636860_6 : SubRefute 1006636860 6 1 :=
   transfer_subRefute [(0,1),(0,3),(2,4),(8,22),(8,26),(8,16),(8,13),(8,9),(8,18),(8,19),(8,21),(8,25),(8,29),(8,17),(8,15),(8,11),(8,23),(8,27),(8,12),(10,20),(10,24),(10,28),(10,14)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_22
-
-lemma relabel_234938382_4 : SubRefute 234938382 4 1 :=
-  transfer_subRefute [(1,32),(1,29),(1,26),(1,3),(1,8),(1,10),(1,13),(1,35),(1,34),(1,31),(1,28),(1,25),(1,33),(1,30),(1,27),(1,9),(1,12),(1,15),(1,11),(1,14),(1,5),(1,4)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
-lemma relabel_436314138_4 : SubRefute 436314138 4 1 :=
-  transfer_subRefute [(1,32),(1,29),(1,26),(1,25),(1,33),(1,30),(1,27),(1,9),(1,12),(1,15),(1,11),(1,14),(1,16),(1,5),(1,4),(1,2),(3,8),(3,10),(3,13),(3,35),(3,34),(3,31),(3,28)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
-lemma relabel_755159085_6 : SubRefute 755159085 6 1 :=
-  transfer_subRefute [(0,27),(0,8),(0,7),(0,6),(0,5),(0,3),(0,9),(0,11),(0,13),(0,17),(0,4),(0,1),(2,15),(2,10),(2,12),(2,28),(2,29),(14,16),(14,18),(14,19),(14,20),(14,21),(14,22),(14,23),(14,24),(14,26)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_27
-
-lemma relabel_788721711_7 : SubRefute 788721711 7 1 :=
-  transfer_subRefute [(0,27),(0,8),(0,6),(0,1),(0,33),(0,30),(0,24),(0,26),(0,14),(0,16),(0,13),(0,34),(0,31),(0,25),(0,32),(0,29),(0,2),(0,15),(0,10),(0,11),(0,12),(0,28),(0,23),(0,22),(0,21),(0,20),(0,19),(0,18),(0,17),(0,4),(3,9),(3,7),(3,5)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_45
-
-lemma relabel_939753528_5 : SubRefute 939753528 5 1 :=
-  transfer_subRefute [(2,5),(2,16),(2,3),(2,14),(2,20),(2,23),(2,26),(2,29),(2,10),(2,13),(2,19),(2,22),(2,25),(2,28),(2,9),(2,12),(2,18),(2,21),(2,24),(2,27),(2,8),(2,11),(2,17),(2,4),(2,15)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_0
-
-lemma relabel_956534841_6 : SubRefute 956534841 6 1 :=
-  transfer_subRefute [(0,27),(0,8),(0,7),(0,6),(0,5),(0,3),(0,9),(0,11),(0,13),(0,17),(0,4),(0,15),(0,10),(0,12),(0,28),(0,14),(0,18),(0,19),(0,20),(0,21),(0,22),(0,23),(0,24),(0,26),(0,29),(0,2),(0,1)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_27
-
-lemma relabel_990097467_7 : SubRefute 990097467 7 1 :=
-  transfer_subRefute [(0,27),(0,8),(0,6),(0,1),(0,33),(0,30),(0,24),(0,26),(0,23),(0,22),(0,21),(0,20),(0,19),(0,18),(0,17),(0,4),(0,15),(0,10),(0,11),(0,12),(0,28),(0,14),(0,13),(0,34),(0,31),(0,25),(0,32),(0,29),(0,2),(3,9),(3,7),(3,5)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_45
 
 lemma sub_35 : SubRefute 1006878780 6 1 :=
   prove_submat chk_35 (ball_cons relabel_738377772_5 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_35 6 1)) roots_35).trans ok_35)
 
-lemma sub_42 : SubRefute 1040441406 7 1 :=
-  prove_submat chk_42 (ball_cons sub_35 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_42 7 1)) roots_42).trans ok_42)
-
-lemma relabel_436315776_4 : SubRefute 436315776 4 1 :=
-  transfer_subRefute [(2,4),(2,7),(2,32),(2,29),(2,26),(2,25),(2,33),(2,30),(2,27),(2,9),(2,8),(2,13),(2,35),(2,34),(2,31),(2,28),(2,3),(2,6),(2,12),(2,15),(2,11),(2,14),(2,16),(2,5),(2,10)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
-lemma relabel_939757056_4 : SubRefute 939757056 4 1 :=
-  transfer_subRefute [(2,4),(2,7),(2,13),(2,16),(2,5),(2,10),(3,6),(3,12),(3,15),(3,11),(3,32),(3,29),(3,33),(3,30),(3,27),(3,9),(3,8),(3,14),(3,17),(3,35),(3,34),(3,31),(3,28)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
 lemma sub_53 : SubRefute 503441310 7 1 :=
   prove_submat chk_53 (ball_cons sub_27 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_53 7 1)) roots_53).trans ok_53)
-
-lemma relabel_939757112_6 : SubRefute 939757112 6 1 :=
-  transfer_subRefute [(1,4),(1,20),(1,23),(1,26),(1,29),(1,7),(1,10),(1,2),(1,5),(1,19),(1,22),(1,25),(1,28),(1,8),(1,11),(3,21),(3,24),(3,27),(3,9),(13,16),(13,14),(13,17)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_17
 
 lemma sub_57 : SubRefute 1006882620 8 1 :=
   prove_submat chk_57 (ball_cons sub_16 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_57 8 1)) roots_57).trans ok_57)
 
-lemma sub_72 : SubRefute 1023663997 9 1 :=
-  prove_submat chk_72 (ball_cons sub_38 (ball_cons sub_57 (ball_cons sub_35 (ball_cons relabel_1006636860_6 (ball_cons sub_16 (ball_cons sub_27 (ball_cons relabel_738377772_5 (ball_cons relabel_872418612_5 (ball_cons sub_0 (ball_cons relabel_183084_5 (ball_cons sub_2 (ball_nil)))))))))))) ((congrArg (fun states : List St => states.all (fn_72 9 1)) roots_72).trans ok_72)
-
-lemma sub_73 : SubRefute 1040445374 9 1 :=
-  prove_submat chk_73 (ball_cons sub_57 (ball_cons sub_42 (ball_cons sub_53 (ball_cons sub_16 (ball_cons sub_27 (ball_cons relabel_1006636860_6 (ball_cons relabel_872418612_5 (ball_cons sub_2 (ball_cons relabel_183084_5 (ball_cons sub_0 (ball_cons sub_35 (ball_cons relabel_738377772_5 (ball_nil))))))))))))) ((congrArg (fun states : List St => states.all (fn_73 9 1)) roots_73).trans ok_73)
-
-lemma relabel_374865942_4 : SubRefute 374865942 4 1 :=
-  transfer_subRefute [(1,32),(1,29),(1,26),(1,5),(1,4),(1,33),(1,30),(1,27),(1,25),(1,2),(1,35),(1,34),(1,31),(1,28),(1,3),(8,10),(8,13),(8,16),(8,19),(9,12),(9,15),(9,18),(9,21),(9,22),(11,14),(11,17),(11,20)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
-lemma relabel_664535079_5 : SubRefute 664535079 5 1 :=
-  transfer_subRefute [(0,3),(18,21),(24,27)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_31
-
-lemma relabel_869007411_6 : SubRefute 869007411 6 1 :=
-  transfer_subRefute [(1,2),(12,13),(12,15),(12,21),(12,27),(12,29),(12,23),(12,17),(12,25),(12,20),(12,26),(12,28),(12,22),(12,16),(12,24),(12,18),(14,19)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_22
-
-lemma relabel_903086133_6 : SubRefute 903086133 6 1 :=
-  transfer_subRefute [(12,13),(12,15),(12,21),(12,27),(12,29),(12,17),(12,25),(12,28),(12,16),(12,24),(14,19),(14,26)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_22
-
-lemma relabel_988282938_6 : SubRefute 988282938 6 1 :=
-  transfer_subRefute [(0,1),(0,2),(0,3),(12,13),(12,15),(12,21),(14,19),(16,24),(16,28),(16,22),(17,25),(17,20),(17,27),(17,18),(17,26),(17,29),(17,23)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_22
-
 lemma relabel_1022361660_6 : SubRefute 1022361660 6 1 :=
   transfer_subRefute [(0,1),(0,3),(12,13),(12,15),(12,21),(12,18),(12,26),(12,14),(12,19),(12,27),(16,24),(16,28),(17,25),(17,29)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_22
-
-lemma relabel_391906752_6 : SubRefute 391906752 6 1 :=
-  transfer_subRefute [(2,5),(2,11),(2,13),(2,18),(2,27),(2,25),(3,6),(3,28),(3,8),(3,16),(3,21),(3,23),(3,24),(3,26),(3,14),(3,19),(4,7),(9,12),(9,17),(9,22),(15,20)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_27
 
 lemma relabel_511182720_6 : SubRefute 511182720 6 1 :=
   transfer_subRefute [(2,5),(2,11),(2,13),(2,18),(2,23),(2,24),(2,25),(3,6),(3,12),(3,17),(3,22),(3,9),(3,28),(3,8),(3,16),(3,21),(3,27),(3,26),(3,14),(3,19),(4,7),(15,20)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_27
 
-lemma relabel_886050048_4 : SubRefute 886050048 4 1 :=
-  transfer_subRefute [(2,4),(2,7),(2,13),(2,16),(2,19),(2,22),(2,5),(2,10),(3,6),(3,12),(3,15),(3,18),(3,21),(3,23),(3,35),(3,34),(3,31),(3,28),(9,14),(9,17),(9,20),(9,11),(9,32),(9,29),(9,33),(9,30),(9,27),(9,26)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
-lemma relabel_937168320_7 : SubRefute 937168320 7 1 :=
-  transfer_subRefute [(2,5),(2,11),(2,34),(2,31),(2,25),(3,6),(3,28),(3,8),(3,16),(3,20),(3,15),(3,19),(4,7),(9,12),(9,13),(9,17),(9,21),(9,22),(14,18),(14,27),(14,23),(14,33),(14,30),(14,24),(14,26),(29,32)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_45
-
-lemma relabel_1056444288_7 : SubRefute 1056444288 7 1 :=
-  transfer_subRefute [(2,5),(2,11),(2,34),(2,31),(2,25),(3,6),(3,12),(3,13),(3,17),(3,21),(3,27),(3,26),(3,14),(3,18),(3,22),(3,9),(3,28),(3,8),(3,16),(3,20),(3,15),(3,19),(4,7),(23,33),(23,30),(23,24),(29,32)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_45
-
-lemma relabel_903089525_7 : SubRefute 903089525 7 1 :=
-  transfer_subRefute [(0,3),(0,1),(6,9),(6,7),(18,21),(18,19),(24,27),(24,25)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_58
-
-lemma relabel_937168375_9 : SubRefute 937168375 9 1 :=
-  transfer_subRefute [(0,3),(6,9),(18,21),(24,27)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_74
-
-lemma relabel_255651840_6 : SubRefute 255651840 6 1 :=
-  transfer_subRefute [(2,5),(2,11),(2,20),(2,15),(2,10),(2,19),(2,3),(2,6),(2,12),(2,28),(2,25),(4,7),(4,13),(8,17),(8,22),(8,23),(8,24),(8,26),(8,14),(8,16),(8,21),(8,9),(8,18),(8,27)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_27
-
-lemma relabel_511303680_6 : SubRefute 511303680 6 1 :=
-  transfer_subRefute [(2,5),(2,11),(2,20),(2,15),(2,10),(2,19),(2,3),(2,6),(2,12),(2,21),(2,9),(2,18),(2,23),(2,24),(2,25),(4,7),(4,13),(8,17),(8,22),(8,27),(14,16),(14,28),(14,26)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_27
-
-lemma relabel_749912064_4 : SubRefute 749912064 4 1 :=
-  transfer_subRefute [(2,4),(2,7),(2,13),(2,19),(2,22),(2,23),(2,35),(2,34),(2,31),(2,28),(2,26),(2,9),(2,15),(3,6),(3,12),(3,18),(3,21),(3,5),(3,10),(3,16),(3,20),(3,11),(3,17),(3,32),(3,29),(3,33),(3,30),(3,27),(8,14)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
-lemma relabel_801042432_7 : SubRefute 801042432 7 1 :=
-  transfer_subRefute [(2,5),(2,11),(2,20),(2,15),(2,10),(2,19),(2,3),(2,6),(2,12),(2,28),(2,23),(2,33),(2,30),(2,24),(2,26),(2,14),(2,16),(2,21),(2,9),(2,18),(2,27),(2,8),(2,17),(2,34),(2,31),(2,25),(4,7),(4,13),(29,32)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_45
-
-lemma relabel_1056694272_7 : SubRefute 1056694272 7 1 :=
-  transfer_subRefute [(2,5),(2,11),(2,20),(2,15),(2,10),(2,19),(2,3),(2,6),(2,12),(2,21),(2,9),(2,18),(2,22),(2,27),(2,8),(2,17),(2,34),(2,31),(2,25),(4,7),(4,13),(14,16),(14,28),(14,26),(23,33),(23,30),(23,24),(29,32)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_45
-
 lemma relabel_477216796_6 : SubRefute 477216796 6 1 :=
   transfer_subRefute [(2,4),(8,11),(8,17),(8,20),(8,10),(8,13),(8,19),(8,22),(9,12),(9,18),(9,21),(14,16),(26,28)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_27
-
-lemma relabel_715825194_5 : SubRefute 715825194 5 1 :=
-  transfer_subRefute [(1,2),(8,10),(8,13),(8,32),(8,29),(8,23),(8,11),(8,14),(8,16),(8,17),(8,35),(8,34),(8,31),(8,28),(8,26),(8,25),(8,20),(8,19),(9,12),(9,15),(9,33),(9,30),(9,27),(9,21)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_37
 
 lemma relabel_1022607420_8 : SubRefute 1022607420 8 1 :=
   transfer_subRefute [(2,4),(8,12),(8,20),(8,10),(8,18),(8,22),(9,13),(9,21),(11,19),(11,23),(14,16),(26,28)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_57
 
-lemma relabel_1039650877_9 : SubRefute 1039650877 9 1 :=
-  transfer_subRefute [(2,4),(6,7),(6,13),(6,22),(6,8),(6,18),(9,19),(9,23),(9,11),(9,21),(10,20),(14,16),(26,28)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_72
-
-lemma sub_75 : SubRefute 1056694334 9 1 :=
-  prove_submat chk_75 (ball_cons relabel_1022607420_8 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_75 9 1)) roots_75).trans ok_75)
-
 lemma sub_54 : SubRefute 511305600 8 1 :=
   prove_submat chk_54 (ball_cons relabel_7989120_6 (ball_cons relabel_511182720_6 (ball_cons relabel_238608384_5 (ball_cons relabel_374867328_5 (ball_cons sub_5 (ball_cons relabel_3728256_5 (ball_nil))))))) ((congrArg (fun states : List St => states.all (fn_54 8 1)) roots_54).trans ok_54)
-
-lemma sub_69 : SubRefute 511305630 9 1 :=
-  prove_submat chk_69 (ball_cons sub_54 (ball_cons sub_53 (ball_cons sub_40 (ball_cons relabel_477216796_6 (ball_cons sub_27 (ball_cons sub_18 (ball_cons relabel_7454748_5 (ball_cons sub_0 (ball_cons relabel_238608398_6 (ball_cons sub_17 (ball_cons relabel_511182720_6 (ball_cons relabel_7989120_6 (ball_cons relabel_374867328_5 (ball_cons sub_5 (ball_cons relabel_238608384_5 (ball_cons relabel_3728256_5 (ball_nil))))))))))))))))) ((congrArg (fun states : List St => states.all (fn_69 9 1)) roots_69).trans ok_69)
-
-lemma sub_70 : SubRefute 784001966 9 1 :=
-  prove_submat chk_70 (ball_cons sub_55 (ball_cons relabel_12250030_8 (ball_cons relabel_749912108_6 (ball_cons relabel_11717420_6 (ball_cons relabel_738377772_5 (ball_cons relabel_183084_5 (ball_cons relabel_238608398_6 (ball_cons sub_17 (ball_cons relabel_238608384_5 (ball_cons relabel_3728256_5 (ball_cons sub_31 (ball_cons sub_10 (ball_nil))))))))))))) ((congrArg (fun states : List St => states.all (fn_70 9 1)) roots_70).trans ok_70)
-
-lemma sub_41 : SubRefute 886263092 7 1 :=
-  prove_submat chk_41 (ball_cons sub_21 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_41 7 1)) roots_41).trans ok_41)
-
-lemma sub_71 : SubRefute 1022611260 10 1 :=
-  prove_submat chk_71 (ball_cons sub_52 (ball_cons sub_57 (ball_cons relabel_1022607420_8 (ball_cons sub_40 (ball_cons sub_41 (ball_cons sub_58 (ball_cons relabel_1022361660_6 (ball_cons sub_35 (ball_cons relabel_1006636860_6 (ball_cons relabel_15974460_7 (ball_cons sub_16 (ball_cons relabel_477216796_6 (ball_cons sub_27 (ball_cons relabel_886050100_6 (ball_cons relabel_886046772_5 (ball_cons relabel_872418612_5 (ball_cons relabel_749912108_6 (ball_cons relabel_738377772_5 (ball_cons sub_25 (ball_cons sub_18 (ball_cons sub_5 (ball_cons relabel_7454748_5 (ball_cons sub_0 (ball_cons sub_21 (ball_nil))))))))))))))))))))))))) ((congrArg (fun states : List St => states.all (fn_71 10 1)) roots_71).trans ok_71)
-
-lemma sub_87 : SubRefute 1056698302 11 1 :=
-  prove_submat chk_87 (ball_cons sub_68 (ball_cons sub_71 (ball_cons sub_75 (ball_cons sub_74 (ball_cons sub_69 (ball_cons sub_73 (ball_cons sub_70 (ball_cons sub_56 (ball_cons sub_55 (ball_cons sub_54 (ball_cons relabel_1022607420_8 (ball_cons sub_57 (ball_cons sub_53 (ball_cons sub_52 (ball_cons relabel_14380470_8 (ball_cons relabel_12250030_8 (ball_cons sub_42 (ball_cons relabel_920125494_6 (ball_cons relabel_511182720_6 (ball_cons relabel_238608398_6 (ball_cons relabel_851968050_5 (ball_cons relabel_374867328_5 (ball_cons relabel_238608384_5 (ball_cons sub_58 (ball_cons sub_41 (ball_nil)))))))))))))))))))))))))) ((congrArg (fun states : List St => states.all (fn_87 11 1)) roots_87).trans ok_87)
-
-lemma relabel_30064887552_4 : SubRefute 30064887552 4 1 :=
-  transfer_subRefute [(2,4),(2,7),(2,13),(2,16),(2,5),(2,10),(2,11),(2,14),(2,3),(2,6),(2,12),(2,15),(8,9),(32,33),(34,35)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
-lemma relabel_45108166698_4 : SubRefute 45108166698 4 1 :=
-  transfer_subRefute [(1,2),(8,10),(8,13),(8,16),(8,19),(9,12),(9,15),(9,18),(9,21),(11,14),(11,17),(11,20),(11,22),(11,23),(31,32)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
-lemma relabel_60144222264_4 : SubRefute 60144222264 4 1 :=
-  transfer_subRefute [(2,4),(8,10),(8,13),(8,16),(8,19),(8,22),(9,12),(9,15),(9,18),(9,21),(11,14),(11,17),(11,20),(11,23),(32,34)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
-lemma relabel_15036056448_4 : SubRefute 15036056448 4 1 :=
-  transfer_subRefute [(2,4),(2,7),(3,6),(3,12),(3,15),(3,18),(3,21),(3,9),(5,10),(5,13),(5,16),(5,19),(5,8),(11,14),(11,17),(11,20),(31,32),(31,35),(31,34)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
-lemma relabel_30072112896_4 : SubRefute 30072112896 4 1 :=
-  transfer_subRefute [(2,4),(2,7),(2,13),(2,16),(2,19),(2,22),(2,5),(2,10),(2,11),(2,14),(2,17),(2,20),(3,6),(3,12),(3,15),(3,18),(3,21),(34,35)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
-lemma relabel_15036056462_5 : SubRefute 15036056462 5 1 :=
-  transfer_subRefute [(1,20),(1,11),(1,10),(1,7),(1,2),(1,23),(1,22),(1,19),(1,8),(1,5),(1,4),(3,21),(3,9),(31,32),(31,35),(31,34)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_37
-
-lemma relabel_30072112924_5 : SubRefute 30072112924 5 1 :=
-  transfer_subRefute [(2,20),(3,21),(4,23),(4,22),(4,5),(10,11),(34,35)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_37
-
-lemma relabel_45108169386_5 : SubRefute 45108169386 5 1 :=
-  transfer_subRefute [(1,2),(7,20),(7,19),(7,8),(9,21),(11,23),(31,32)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_37
 
 lemma sub_63 : SubRefute 64440241980 7 1 :=
   prove_submat chk_63 (ball_cons sub_37 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_63 7 1)) roots_63).trans ok_63)
@@ -6981,29 +8218,11 @@ lemma sub_63 : SubRefute 64440241980 7 1 :=
 lemma relabel_49404185518_7 : SubRefute 49404185518 7 1 :=
   transfer_subRefute [(1,2),(1,4),(7,20),(7,10),(8,22),(8,19),(9,21),(11,23),(31,32),(31,34)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_63
 
-lemma relabel_60144225848_5 : SubRefute 60144225848 5 1 :=
-  transfer_subRefute [(2,4),(8,10),(8,20),(8,22),(9,21),(11,23),(32,34)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_37
-
-lemma relabel_23628177408_4 : SubRefute 23628177408 4 1 :=
-  transfer_subRefute [(2,4),(2,7),(2,13),(3,6),(3,12),(3,18),(3,21),(3,22),(3,9),(3,15),(3,19),(3,8),(3,14),(3,5),(3,10),(3,16),(11,17),(11,20),(31,32),(31,35),(31,34),(31,33)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
-lemma relabel_30072225792_4 : SubRefute 30072225792 4 1 :=
-  transfer_subRefute [(2,4),(2,7),(2,13),(2,19),(2,22),(2,3),(2,6),(2,12),(2,18),(2,21),(2,5),(2,10),(2,16),(2,9),(2,15),(2,11),(2,17),(2,20),(8,14),(33,35),(33,34)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
-lemma relabel_30072227584_6 : SubRefute 30072227584 6 1 :=
-  transfer_subRefute [(9,14),(10,20),(11,12),(11,13),(11,18),(11,24),(11,27),(11,30),(11,33),(11,17),(11,19),(11,25),(11,28),(11,31),(11,34),(11,23),(11,26),(11,29),(11,32),(16,21)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_25
-
 lemma sub_60 : SubRefute 32220243840 7 1 :=
   prove_submat chk_60 (ball_cons relabel_7989120_6 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_60 7 1)) roots_60).trans ok_60)
 
 lemma sub_47 : SubRefute 47994552364 7 1 :=
   prove_submat chk_47 (ball_cons relabel_749912108_6 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_47 7 1)) roots_47).trans ok_47)
-
-lemma relabel_15036113806_7 : SubRefute 15036113806 7 1 :=
-  transfer_subRefute [(1,23),(1,16),(1,10),(1,7),(1,29),(1,28),(1,25),(1,19),(1,5),(1,4),(2,20),(3,21),(8,26),(8,22),(8,13),(8,17),(8,11),(9,27),(9,24),(9,18),(9,12),(31,35),(31,34)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_47
-
-lemma relabel_47256357676_7 : SubRefute 47256357676 7 1 :=
-  transfer_subRefute [(8,26),(8,22),(8,16),(8,11),(8,29),(8,28),(8,25),(8,19),(8,13),(8,10),(9,27),(9,24),(9,18),(9,12)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_47
 
 lemma relabel_15270993934_7 : SubRefute 15270993934 7 1 :=
   transfer_subRefute [(1,23),(1,22),(1,19),(1,5),(1,4),(2,20),(3,21),(13,17),(13,16),(25,29),(25,28),(31,35),(31,34)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_47
@@ -7017,26 +8236,8 @@ lemma sub_77 : SubRefute 50176122926 9 1 :=
 lemma relabel_49404373934_9 : SubRefute 49404373934 9 1 :=
   transfer_subRefute [(7,25),(7,16),(7,9),(7,27),(7,22),(7,11),(7,29),(7,28),(7,24),(7,12),(7,8),(7,26),(7,18),(7,10)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_77
 
-lemma relabel_60144455224_7 : SubRefute 60144455224 7 1 :=
-  transfer_subRefute [(2,4),(9,21),(9,27),(9,24),(9,18),(9,12),(10,20),(10,16),(10,14),(10,11),(10,23),(10,29),(10,28),(10,25),(10,19),(10,13),(22,26),(32,34)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_47
-
-lemma relabel_47982837804_4 : SubRefute 47982837804 4 1 :=
-  transfer_subRefute [(8,10),(8,13),(8,16),(8,19),(8,22),(8,25),(8,28),(8,29),(8,11),(8,14),(8,17),(8,20),(8,23),(8,26),(9,12),(9,15),(9,18),(9,21),(9,24),(9,27)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
-lemma relabel_61069066296_4 : SubRefute 61069066296 4 1 :=
-  transfer_subRefute [(2,4),(8,10),(8,13),(8,16),(8,19),(8,22),(8,25),(8,28),(9,12),(9,15),(9,18),(9,21),(9,24),(9,27),(11,14),(11,17),(11,20),(11,23),(11,26),(11,29),(32,34)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
-lemma relabel_61069069880_5 : SubRefute 61069069880 5 1 :=
-  transfer_subRefute [(2,4),(8,10),(8,20),(8,22),(8,25),(8,28),(9,21),(9,24),(9,27),(11,23),(11,26),(11,29),(32,34)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_37
-
 lemma sub_64 : SubRefute 65431146300 7 1 :=
   prove_submat chk_64 (ball_cons relabel_1006636860_6 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_64 7 1)) roots_64).trans ok_64)
-
-lemma sub_81 : SubRefute 66521665405 8 1 :=
-  prove_submat chk_81 (ball_cons sub_64 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_81 8 1)) roots_81).trans ok_81)
-
-lemma relabel_61069299256_7 : SubRefute 61069299256 7 1 :=
-  transfer_subRefute [(2,4),(9,21),(9,18),(9,12),(10,20),(10,16),(10,14),(10,11),(10,23),(10,22),(10,19),(10,13),(26,28),(32,34)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_47
 
 lemma relabel_30541987868_7 : SubRefute 30541987868 7 1 :=
   transfer_subRefute [(2,4),(8,11),(8,17),(8,20),(8,10),(8,13),(8,19),(8,22),(9,12),(9,18),(9,21),(14,16),(26,28),(32,34)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_45
@@ -7050,859 +8251,361 @@ lemma sub_80 : SubRefute 65447116860 9 1 :=
 lemma relabel_65431392060_9 : SubRefute 65431392060 9 1 :=
   transfer_subRefute [(2,4),(8,22),(8,18),(8,10),(8,20),(8,12),(9,21),(9,13),(11,23),(11,19),(14,16),(26,28),(32,34)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_80
 
-lemma sub_88 : SubRefute 66521915261 10 1 :=
-  prove_submat chk_88 (ball_cons sub_72 (ball_cons relabel_65431392060_9 (ball_cons sub_81 (ball_cons sub_38 (ball_cons sub_64 (ball_cons sub_57 (ball_cons sub_45 (ball_cons sub_16 (ball_cons sub_35 (ball_cons relabel_1006636860_6 (ball_cons sub_27 (ball_cons sub_15 (ball_cons relabel_872418612_5 (ball_cons relabel_738377772_5 (ball_cons sub_2 (ball_cons relabel_183084_5 (ball_cons sub_0 (ball_nil)))))))))))))))))) ((congrArg (fun states : List St => states.all (fn_88 10 1)) roots_88).trans ok_88)
-
-lemma relabel_15270936576_4 : SubRefute 15270936576 4 1 :=
-  transfer_subRefute [(2,4),(2,7),(2,13),(2,19),(2,8),(2,14),(2,20),(2,11),(2,17),(2,23),(2,26),(2,5),(2,10),(2,16),(2,22),(2,25),(3,6),(3,12),(3,18),(3,24),(3,27),(9,15),(9,21),(31,32),(31,35),(31,34)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
-lemma relabel_23997186048_4 : SubRefute 23997186048 4 1 :=
-  transfer_subRefute [(2,4),(2,7),(2,13),(2,19),(2,8),(2,14),(2,20),(2,11),(2,17),(2,23),(2,26),(2,5),(2,10),(2,16),(2,22),(2,9),(2,15),(2,21),(2,25),(3,6),(3,12),(3,18),(3,24),(3,27),(3,28),(31,32),(31,35),(31,34),(31,33)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_15
-
-lemma relabel_15270936590_5 : SubRefute 15270936590 5 1 :=
-  transfer_subRefute [(1,20),(1,11),(1,14),(1,17),(1,22),(1,25),(1,2),(1,23),(1,26),(1,5),(1,4),(3,21),(3,9),(3,12),(3,15),(3,18),(3,24),(3,27),(8,10),(8,13),(8,16),(8,19),(31,32),(31,35),(31,34)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_37
-
-lemma relabel_45812809770_5 : SubRefute 45812809770 5 1 :=
-  transfer_subRefute [(1,2),(8,10),(8,13),(8,16),(8,19),(9,12),(9,15),(9,18),(9,24),(9,27),(9,21),(11,14),(11,17),(11,22),(11,26),(11,28),(11,29),(11,23),(20,25),(31,32)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_37
-
-lemma relabel_47994372140_5 : SubRefute 47994372140 5 1 :=
-  transfer_subRefute [(8,10),(8,13),(8,16),(8,19),(8,25),(8,28),(8,29),(8,11),(8,14),(8,17),(8,22),(8,26),(9,12),(9,15),(9,18),(9,24),(9,27)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_37
-
 lemma relabel_63265308730_7 : SubRefute 63265308730 7 1 :=
   transfer_subRefute [(1,4),(1,2),(8,12),(8,16),(8,20),(8,23),(8,29),(8,11),(8,15),(8,19),(8,28),(9,13),(9,17),(9,21),(9,27),(10,14),(10,18),(10,22),(10,26),(10,25),(31,34),(31,32)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_64
-
-lemma relabel_64356089915_8 : SubRefute 64356089915 8 1 :=
-  transfer_subRefute [(1,4),(1,2),(6,7),(6,12),(6,17),(6,22),(6,26),(6,25),(6,10),(6,15),(6,20),(6,23),(6,29),(6,11),(6,16),(6,21),(6,27),(6,9),(6,14),(6,19),(6,28),(6,8),(6,13),(6,18),(6,24),(31,34),(31,32)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_81
-
-lemma relabel_66537652285_8 : SubRefute 66537652285 8 1 :=
-  transfer_subRefute [(2,4),(6,7),(6,12),(6,17),(6,22),(6,8),(6,13),(6,18),(9,14),(9,19),(9,23),(9,11),(9,16),(9,21),(10,15),(10,20),(26,28),(32,34)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_81
 
 lemma relabel_32723437440_7 : SubRefute 32723437440 7 1 :=
   transfer_subRefute [(1,5),(1,17),(1,29),(1,33),(1,25),(1,2),(1,6),(1,18),(1,30),(1,34),(1,7),(1,4),(1,12),(1,20),(1,15),(1,23),(1,31),(3,11),(3,19),(8,16),(8,24),(8,32),(8,13),(8,21),(8,27),(8,26),(8,14),(8,22),(8,9),(8,28)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_53
 
-lemma sub_79 : SubRefute 65446874940 9 1 :=
-  prove_submat chk_79 (ball_cons sub_58 (ball_cons sub_63 (ball_cons sub_64 (ball_cons relabel_65446871100_7 (ball_cons relabel_1022361660_6 (ball_cons relabel_1006636860_6 (ball_cons relabel_886050100_6 (ball_cons relabel_886046772_5 (ball_cons relabel_872418612_5 (ball_cons sub_37 (ball_cons sub_15 (ball_nil)))))))))))) ((congrArg (fun states : List St => states.all (fn_79 9 1)) roots_79).trans ok_79)
-
-lemma sub_89 : SubRefute 66537656189 10 1 :=
-  prove_submat chk_89 (ball_cons sub_79 (ball_cons sub_81 (ball_cons relabel_66537652285_8 (ball_cons relabel_65446871100_7 (ball_cons sub_64 (ball_cons sub_58 (ball_cons relabel_886050100_6 (ball_cons sub_63 (ball_cons relabel_1022361660_6 (ball_cons relabel_1006636860_6 (ball_cons relabel_886046772_5 (ball_cons relabel_872418612_5 (ball_cons sub_37 (ball_cons sub_15 (ball_nil))))))))))))))) ((congrArg (fun states : List St => states.all (fn_89 10 1)) roots_89).trans ok_89)
-
-lemma sub_91 : SubRefute 67628437438 10 1 :=
-  prove_submat chk_91 (ball_cons sub_74 (ball_cons sub_79 (ball_nil))) ((congrArg (fun states : List St => states.all (fn_91 10 1)) roots_91).trans ok_91)
-
 lemma relabel_32723558400_7 : SubRefute 32723558400 7 1 :=
   transfer_subRefute [(1,5),(1,17),(1,29),(1,33),(1,7),(1,19),(1,3),(1,11),(1,23),(1,31),(2,6),(2,18),(2,30),(2,34),(2,25),(4,12),(4,24),(4,32),(4,13),(8,20),(8,15),(8,10),(8,22),(8,27),(9,21),(14,16),(14,28),(14,26)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_53
 
-lemma relabel_66537902141_10 : SubRefute 66537902141 10 1 :=
-  transfer_subRefute [(2,4),(6,7),(6,13),(6,22),(6,8),(6,18),(9,19),(9,23),(9,11),(9,21),(10,20),(14,16),(26,28),(32,34)] (by decide +kernel) (by decide +kernel) (by decide +kernel) sub_88
-
-lemma sub_92 : SubRefute 67628687422 10 1 :=
-  prove_submat chk_92 (ball_cons sub_77 (ball_cons relabel_1022607420_8 (ball_nil))) ((congrArg (fun states : List St => states.all (fn_92 10 1)) roots_92).trans ok_92)
-
 lemma sub_76 : SubRefute 32723560320 9 1 :=
   prove_submat chk_76 (ball_cons sub_54 (ball_cons relabel_32723437440_7 (ball_cons sub_60 (ball_cons relabel_511182720_6 (ball_cons relabel_7989120_6 (ball_cons relabel_238608384_5 (ball_cons relabel_3728256_5 (ball_cons relabel_374867328_5 (ball_cons sub_5 (ball_nil)))))))))) ((congrArg (fun states : List St => states.all (fn_76 9 1)) roots_76).trans ok_76)
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
 
-lemma sub_83 : SubRefute 31632775005 9 1 :=
-  prove_submat chk_83 (ball_cons sub_66 (ball_nil)) ((congrArg (fun states : List St => states.all (fn_83 9 1)) roots_83).trans ok_83)
-
-lemma sub_84 : SubRefute 32723560350 10 1 :=
-  prove_submat chk_84 (ball_cons sub_69 (ball_cons sub_76 (ball_nil))) ((congrArg (fun states : List St => states.all (fn_84 10 1)) roots_84).trans ok_84)
-
-lemma sub_85 : SubRefute 50176125870 10 1 :=
-  prove_submat chk_85 (ball_cons sub_77 (ball_cons sub_70 (ball_nil))) ((congrArg (fun states : List St => states.all (fn_85 10 1)) roots_85).trans ok_85)
-
-def inpGeo : List W := [packedInput 0x3f 0x3fffffffffffff 0x1c00070001c00070001c00070001c00070001c00070001c00070001c00070001c00070001c0007 0x40000000000040000040000000000001040000000000000000000001041040000000000041000040000000000040000000000001041041040000000001041041040000000000000000000000000041000000000000000000000000000000000000000001041041041041041041041040000000000000000000000000000000000000000000000000000000000000 0x0,
-packedInput 0xfc0 0xfffffffffffffc0000000000000 0xe00038000e00038000e00038000e00038000e00038000e00038000e00038000e00038000e00038 0x1041041041040000001041041041041040000000000041000000000001040000000000000041000000000000001041041041041041041040000000000000000001041041041041041000000000000041041041041041000000000000000000000000000000000000000000000000001041041041041041041041041041041040000000000000000000000000000 0x0,
-packedInput 0x3f000 0x3fffffffffffff000000000000000000000000000 0x70001c00070001c00070001c00070001c00070001c00070001c00070001c00070001c00070001c0 0x1041041041041041041040000001041041000000000000001041041041041041001000000000000000000000000000000001041041041041041041041041041041041000000000000000000000000000041040000000000000000000000000000000000000000000000000000000000000000000000000000001041041040000000000000000000 0x0,
-packedInput 0xfc0000 0x3fffffffffffffffffc0000000000000000000000000000000000000000 0x18000600018000600018000600018000600018000600018000600018000600018000600018000600 0x1041041041041000000000000000000000000000000041000000000000000000000000000000000000000000000000000000000000000000041041041041041041041041041041040000000000000000000000000000000000000000000000000000000000000000000000000000000000000001041041041041041041 0x0,
-packedInput 0x3f000000 0x3fffffffffffffffffc0000000000000000000000000000000000000000000000000000000000 0x60001800060001800060001800060001800060001800060001800060001800060001800060001800 0x41041041041041041041041041041041000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041 0x0,
-packedInput 0xfc0000000 0xffffc0000000000000000000000000000000000000000000000000000000000000000000000000000 0xf8003e000f8003e000f8003e000f8003e000f8003e000f8003e000f8003e000f8003e000f8003e000 0x41041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041041 0x0,
-packedInput 0x41041041 0xffffc0000000000000ffffc0000000000000ffffc000000003ffff000000000ffffc000000003ffff 0x0 0x41001041001041041041001040040041041041040041040041041041041041041041041041041041041041041041041041001041041041001040041040040041001040041041001001040041040041041041041000040001041040041001040040041041001040041041001001001040040040041001040040041001040041001040041001040040040040040001000041 0x0,
-packedInput 0x82082082 0x3ffff000000000000000000000000000000000000000000000 0xa12428490a12428490a12428490a12428490a12428490a12428490a12428490a12428490a1242849 0x41000041001040000041001040000040000001041041041041040041000041001040040040040040041001040001000041001001000001000000040001040001000001000041000000000001041001040001001040041000041040041040001040040041000001001001001000040000001040041001040000041000000041000001041000001041041040041001040 0x0,
-packedInput 0x104104104 0x3ffff000000000000000000000000000ffffc000000003ffff000000000000000000 0x108084202108084202108084202108084202108084202108084202108084202108084202108084202 0x1040001000000001000001040040000000000000040001000000041000000000000000000000040000000000000000000000000000000040000041000000000001000041000041040000040000000000040000000001000000000041000000000000000000001041000001040000040000000000000000000000001040000000000000 0x0,
-packedInput 0x208208208 0xffffc0000000000000ffffc0000000000000000000000ffffc0000000000000ffffc0000 0x202008080202008080202008080202008080202008080202008080202008080202008080202008080 0x1000000000000000000000000000040000000000000000000000040000000000000000000000000000001041040041001040001041041001041000000000000000000000000000001040000001041040000000000000000041000000001040000000000041041040000001040000040000041001040000001040000000000 0x0,
-packedInput 0x410410410 0x3ffff00000000000003ffff00000000000003ffff000000000000000000000000000000000000 0x400510014400510014400510014400510014400510014400510014400510014400510014400510014 0x40000000000041001000000000000001041040040000000000001001040040000000001041001001001001000001000000000041040040041001040000000000000000000000000000041040000000000000000000001041001000000000000000001041000040000000000041000000001040000000000000001041041040000001040000041040000000001041000001 0x0,
-packedInput 0x820820820 0x3ffff000000000 0x854821520854821520854821520854821520854821520854821520854821520854821520854821520 0x1041040000000041040000040000000000041040000040000000000001041041040000000041041000040000000041040000000001040000041040000000000000041040000000000000001000000041001000000000000041000000000000000000000041040000000000000041041041040000000000000000000000001041041040000000000000000000000041041 0x0]
-def rootsGeo : List St := ((enumerateSublists inpGeo).filter (okRoot 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820 0x8a28e48e28a38e59659628a39649649659e79e8a228e5964967a289639659659a8a259e59e79e7a28a28a288629638e59238e49269e69a59689a69e39639259a59689a69e69a69a79a79e7a288e3926966a289669669e59a7a289a69e28a39a39259a49a79669a49669e89689689669e69e69e49669a79a69e69e69a7a27a269a7a269e79e89e7a249669e69e59a79669e8 13)).map (fun l => ⟨0, Nat.sub 0x8a28e48e28a38e59659628a39649649659e79e8a228e5964967a289639659659a8a259e59e79e7a28a28a288629638e59238e49269e69a59689a69e39639259a59689a69e69a69a79a79e7a288e3926966a289669669e59a7a289a69e28a39a39259a49a79669a49669e89689689669e69e69e49669a79a69e69e69a7a27a269a7a269e79e89e7a249669e69e59a79669e8 (sumC l), l⟩)
-
-abbrev litGeo : List St := rootsFromMasks inpGeo 0x8a28e48e28a38e59659628a39649649659e79e8a228e5964967a289639659659a8a259e59e79e7a28a28a288629638e59238e49269e69a59689a69e39639259a59689a69e69a69a79a79e7a288e3926966a289669669e59a7a289a69e28a39a39259a49a79669a49669e89689689669e69e69e49669a79a69e69e69a7a27a269a7a269e79e89e7a249669e69e59a79669e8 [2015, 3039, 3551, 3807, 3935, 3999, 4015, 4063]
-def domainsGeo : List (ℕ × ℕ) := [(0xe38e,5),
-  (0x1c71c,6),
-  (0x1d75d,7),
-  (0x1f7df,8),
-  (0x2cb2c,6),
-  (0x2db6d,7),
-  (0x2fbef,8),
-  (0x34d34,6),
-  (0x35d75,7),
-  (0x38e38,6),
-  (0x39e79,7),
-  (0x3cf3c,8),
-  (0x3df7d,9),
-  (0x9809a6,5),
-  (0x9c09e7,6),
-  (0xb80bae,6),
-  (0xd00d34,5),
-  (0xd40d75,6),
-  (0xf00f3c,6),
-  (0x38e00e,6),
-  (0x3cf00f,7),
-  (0x596016,5),
-  (0x71c01c,6),
-  (0x75d01d,7),
-  (0x79e01e,7),
-  (0x9a6026,5),
-  (0x9e7027,6),
-  (0xaaa02a,5),
-  (0xb2c02c,6),
-  (0xb6d02d,7),
-  (0xbae02e,7),
-  (0xcb2032,6),
-  (0xcf3033,7),
-  (0xd34034,6),
-  (0xd75035,7),
-  (0xdb6036,7),
-  (0xe38038,6),
-  (0xe79039,7),
-  (0xeba03a,7),
-  (0xf3c03c,8),
-  (0xf7d03d,9),
-  (0x38e380,6),
-  (0x3cf3c0,7),
-  (0x596580,6),
-  (0x5d75c0,7),
-  (0x71c700,6),
-  (0x79e780,7),
-  (0x7df7c0,8),
-  (0xb2cb00,5),
-  (0xbefbc0,8),
-  (0xd34d00,5),
-  (0xdf7dc0,8),
-  (0xe38e00,5),
-  (0xebae80,6),
-  (0xf3cf00,7),
-  (0xfbef80,8),
-  (0xffffc0,9),
-  (0x38e38e,7),
-  (0x71c71c,7),
-  (0x75d75d,8),
-  (0xaaaaaa,6),
-  (0xb2cb2c,7),
-  (0xbaebae,9),
-  (0xd34d34,7),
-  (0xd75d75,8),
-  (0xdb6db6,9),
-  (0xdf7df7,10),
-  (0xe38e38,7),
-  (0xf3cf3c,10),
-  (0xf7df7d,11),
-  (0xfbefbe,11),
-  (0x34000d34,6),
-  (0x35000d75,7),
-  (0x3c000f3c,7),
-  (0xe00e00e,5),
-  (0x1a01a01a,5),
-  (0x2c02c02c,6),
-  (0x2d02d02d,7),
-  (0x2f02f02f,8),
-  (0x38038038,6),
-  (0x39039039,7),
-  (0x3b03b03b,8),
-  (0x3c03c03c,7),
-  (0x3e03e03e,8),
-  (0x1a01a680,5),
-  (0x38038e00,5),
-  (0x1c01c71c,7),
-  (0x1e01e79e,8),
-  (0x38038e38,7),
-  (0x3c03cf3c,9),
-  (0x3d03df7d,10),
-  (0x3e03efbe,10),
-  (0x16580016,5),
-  (0x26980026,5),
-  (0x279c0027,6),
-  (0x2eb8002e,6),
-  (0x32c80032,6),
-  (0x33cc0033,7),
-  (0x34d00034,6),
-  (0x35d40035,7),
-  (0x36d80036,7),
-  (0x3ae8003a,7),
-  (0x3cf0003c,7),
-  (0x16580580,6),
-  (0x175c05c0,7),
-  (0x1e780780,7),
-  (0x34d00d00,5),
-  (0x37dc0dc0,8),
-  (0x3ef80f80,8),
-  (0x34d00d34,7),
-  (0x35d40d75,8),
-  (0x36d80db6,9),
-  (0x37dc0df7,10),
-  (0x3cf00f3c,8),
-  (0x3ef80fbe,10),
-  (0xe38e000,6),
-  (0xf3cf000,7),
-  (0x1e79e000,7),
-  (0x2cb2c000,5),
-  (0x2fbef000,8),
-  (0x3efbe000,8),
-  (0xe38e00e,7),
-  (0x1c71c01c,7),
-  (0x2aaaa02a,6),
-  (0x2cb2c02c,7),
-  (0x2ebae02e,9),
-  (0x3cf3c03c,9),
-  (0x3df7d03d,10),
-  (0x3efbe03e,10),
-  (0x1e79e780,9),
-  (0x1c71c71c,8),
-  (0x1e79e79e,10),
-  (0x2ebaebae,10),
-  (0x34d34d34,8),
-  (0x3cf3cf3c,11),
-  (0x3efbefbe,12),
-  (0xb00000b2c,5),
-  (0x70001c700,5),
-  (0xa80a8002a,5),
-  (0xe00e00038,5),
-  (0x380380380,5),
-  (0x700700700,5),
-  (0x38038038e,6),
-  (0x70070071c,6),
-  (0xa80a80aaa,6),
-  (0xb00b00b2c,6),
-  (0xb80b80bae,8),
-  (0xe00e00e38,6),
-  (0xf00f00f3c,8),
-  (0x580596000,5),
-  (0x70071c000,5),
-  (0x70071c700,7),
-  (0x78079e780,8),
-  (0x38038e38e,8),
-  (0x70071c71c,8),
-  (0xb00b2cb2c,8),
-  (0xb80baebae,10),
-  (0xe00e38e38,8),
-  (0xb2c00002c,5),
-  (0xe38000038,5),
-  (0xe38000e38,6),
-  (0xf3c000f3c,8),
-  (0xf7d000f7d,9),
-  (0x71c01c71c,8),
-  (0xe38038e38,8),
-  (0xf3c03cf3c,10),
-  (0xf7d03df7d,11),
-  (0x38e380000,5),
-  (0x596580000,5),
-  (0x38e38000e,6),
-  (0xaaaa8002a,6),
-  (0xb2cb0002c,6),
-  (0xbaeb8002e,8),
-  (0xebae8003a,8),
-  (0xefbec003b,9),
-  (0xf3cf0003c,8),
-  (0xf7df4003d,9),
-  (0x79e780780,8),
-  (0xf3cf00f3c,10),
-  (0xf7df40f7d,11),
-  (0xfbef80fbe,11),
-  (0x79e79e000,8),
-  (0x38e38e00e,8),
-  (0x71c71c01c,8),
-  (0xb2cb2c02c,8),
-  (0xbaebae02e,10),
-  (0xf3cf3c03c,10),
-  (0xf7df7d03d,11),
-  (0xfbefbe03e,11),
-  (0x79e79e780,10),
-  (0x71c71c71c,9),
-  (0x75d75d75d,10),
-  (0x79e79e79e,11),
-  (0xbaebaebae,11)]
-abbrev rejectGeo (k nu : ℕ) (s : St) : Bool := !noptF 68719476735 1567445865 67152030870 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820 k nu s.ls s.pz s.ws
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress.Area4063
+def available : List ℕ := [63, 4032, 258048, 16515072, 1056964608, 1090785345, 2181570690, 4363141380, 8726282760, 17452565520, 34905131040]
+def cuts : List (ℕ × ℕ) := [(61069295672, 7), (23997187456, 7), (30072227584, 7), (60144451640, 7), (23628178816, 7), (45812809770, 7), (45108169386, 7), (61069069880, 7), (60144225848, 7), (47983018028, 7), (47244823340, 7), (15270993920, 7), (15036113792, 7), (30072225820, 7), (30064887580, 7), (32723558400, 8), (32723437440, 8), (30072227612, 8), (15270936590, 7), (15036056462, 7), (30541989632, 8), (47994372140, 7), (47256177452, 7), (30072112924, 7), (32220243840, 8), (31146235712, 8), (64440241980, 8), (50175934510, 8), (49404185518, 8), (63265308730, 8), (49404373934, 10), (65431392060, 10), (50176122926, 10), (65447116860, 10), (32723560320, 10)]
+def words : List W := [
+  packedInput 0x3f 0x3fffffffffffff 0x1c00070001c00070001c00070001c00070001c00070001c00070001c00070001c00070001c0007 0x1000000000000041000001000001040001040000000001001040 0x0,
+  packedInput 0xfc0 0xfffffffffffffc0000000000000 0xe00038000e00038000e00038000e00038000e00038000e00038000e00038000e00038000e00038 0x41000040040000000040001000040040040040000040040001 0x0,
+  packedInput 0x3f000 0x3fffffffffffff000000000000000000000000000 0x70001c00070001c00070001c00070001c00070001c00070001c00070001c00070001c00070001c0 0x41041000041040041001000000000001041040000040 0x0,
+  packedInput 0xfc0000 0x3fffffffffffffffffc0000000000000000000000000000000000000000 0x18000600018000600018000600018000600018000600018000600018000600018000600018000600 0x40000000000000000000000001000001040040000000001 0x0,
+  packedInput 0x3f000000 0x3fffffffffffffffffc0000000000000000000000000000000000000000000000000000000000 0x60001800060001800060001800060001800060001800060001800060001800060001800060001800 0x1001001041041000040040001041001001001001041000 0x0,
+  packedInput 0x41041041 0xffffc0000000000000ffffc0000000000000ffffc000000003ffff000000000ffffc000000003ffff 0x0 0x1041041041041001041041041041041041041041041041041041 0x0,
+  packedInput 0x82082082 0x3ffff000000000000000000000000000000000000000000000 0xa12428490a12428490a12428490a12428490a12428490a12428490a12428490a12428490a1242849 0x40040000001040041041000040001040001041040000041001 0x0,
+  packedInput 0x104104104 0x3ffff000000000000000000000000000ffffc000000003ffff000000000000000000 0x108084202108084202108084202108084202108084202108084202108084202108084202108084202 0x40000000000000000000000000000001041040040001 0x0,
+  packedInput 0x208208208 0xffffc0000000000000ffffc0000000000000000000000ffffc0000000000000ffffc0000 0x202008080202008080202008080202008080202008080202008080202008080202008080202008080 0x1000040 0x0,
+  packedInput 0x410410410 0x3ffff00000000000003ffff00000000000003ffff000000000000000000000000000000000000 0x400510014400510014400510014400510014400510014400510014400510014400510014400510014 0x1001001040000001040041000000001041040001040000000 0x0,
+  packedInput 0x820820820 0x3ffff000000000 0x854821520854821520854821520854821520854821520854821520854821520854821520854821520 0x1000000000000041040001041041041041040000000001001040 0x0]
+def roots : List St := [⟨0, 0x238e38e39659659659a69a59a69659669a69a69a69a69a69a69a6 - sumC words, words⟩]
+abbrev reject (k nu : ℕ) (s : St) : Bool := !noptF 68719476735 1567445865 67152030870 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 k nu s.ls s.pz s.ws
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-lemma rootsGeo_eq : rootsGeo = litGeo := by decide +kernel
+lemma bounds30 : lowerBounds available 1 (cuts.drop 30) := ⟨strengthenAvailability (by decide +kernel) relabel_49404373934_9, strengthenAvailability (by decide +kernel) relabel_65431392060_9, strengthenAvailability (by decide +kernel) sub_77, strengthenAvailability (by decide +kernel) sub_80, strengthenAvailability (by decide +kernel) sub_76, True.intro⟩
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-lemma inputGeo_valid : checkNode 68719476735 1567445865 67152030870 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820 0x8a28e48e28a38e59659628a39649649659e79e8a228e5964967a289639659659a8a259e59e79e7a28a28a288629638e59238e49269e69a59689a69e39639259a59689a69e69a69a79a79e7a288e3926966a289669669e59a7a289a69e28a39a39259a49a79669a49669e89689689669e69e69e49669a79a69e69e69a7a27a269a7a269e79e89e7a249669e69e59a79669e8 13 domainsGeo inpGeo = true := by decide +kernel
-
-lemma geoLanes182 : ∀ p ∈ domainsGeo.drop 182, SubRefute p.1 (p.2-1) 1 :=
-  ball_cons relabel_15270993934_7 (ball_cons relabel_30541987868_7 (ball_cons sub_47 (ball_cons sub_77 (ball_cons sub_80 (ball_cons relabel_66537902141_10 (ball_cons sub_92 (ball_cons sub_76 (ball_cons sub_66 (ball_cons sub_83 (ball_cons sub_84 (ball_cons sub_85 (ball_nil))))))))))))
-
-lemma geoLanes170 : ∀ p ∈ domainsGeo.drop 170, SubRefute p.1 (p.2-1) 1 :=
-  ball_cons relabel_45812809770_5 (ball_cons relabel_47994372140_5 (ball_cons relabel_50175934510_7 (ball_cons relabel_63265308730_7 (ball_cons relabel_64356089915_8 (ball_cons relabel_65446871100_7 (ball_cons relabel_66537652285_8 (ball_cons relabel_32723437440_7 (ball_cons sub_79 (ball_cons sub_89 (ball_cons sub_91 (ball_cons relabel_32723558400_7 (geoLanes182))))))))))))
-
-lemma geoLanes158 : ∀ p ∈ domainsGeo.drop 158, SubRefute p.1 (p.2-1) 1 :=
-  ball_cons relabel_47982837804_4 (ball_cons relabel_61069066296_4 (ball_cons relabel_61069069880_5 (ball_cons sub_64 (ball_cons sub_81 (ball_cons sub_45 (ball_cons relabel_61069299256_7 (ball_cons relabel_65431392060_9 (ball_cons sub_88 (ball_cons relabel_15270936576_4 (ball_cons relabel_23997186048_4 (ball_cons relabel_15270936590_5 (geoLanes170))))))))))))
-
-lemma geoLanes146 : ∀ p ∈ domainsGeo.drop 146, SubRefute p.1 (p.2-1) 1 :=
-  ball_cons relabel_49404185518_7 (ball_cons relabel_60144225848_5 (ball_cons sub_63 (ball_cons relabel_23628177408_4 (ball_cons relabel_30072225792_4 (ball_cons relabel_30072227584_6 (ball_cons sub_60 (ball_cons relabel_15036113806_7 (ball_cons sub_44 (ball_cons relabel_47256357676_7 (ball_cons relabel_49404373934_9 (ball_cons relabel_60144455224_7 (geoLanes158))))))))))))
-
-lemma geoLanes134 : ∀ p ∈ domainsGeo.drop 134, SubRefute p.1 (p.2-1) 1 :=
-  ball_cons sub_71 (ball_cons sub_87 (ball_cons sub_15 (ball_cons relabel_30064887552_4 (ball_cons relabel_45108166698_4 (ball_cons relabel_60144222264_4 (ball_cons relabel_15036056448_4 (ball_cons relabel_30072112896_4 (ball_cons relabel_15036056462_5 (ball_cons relabel_30072112924_5 (ball_cons relabel_45108169386_5 (ball_cons sub_37 (geoLanes146))))))))))))
-
-lemma geoLanes122 : ∀ p ∈ domainsGeo.drop 122, SubRefute p.1 (p.2-1) 1 :=
-  ball_cons relabel_477216796_6 (ball_cons relabel_715825194_5 (ball_cons relabel_749912108_6 (ball_cons sub_55 (ball_cons relabel_1022607420_8 (ball_cons relabel_1039650877_9 (ball_cons sub_75 (ball_cons sub_54 (ball_cons sub_40 (ball_cons sub_69 (ball_cons sub_70 (ball_cons sub_41 (geoLanes134))))))))))))
-
-lemma geoLanes110 : ∀ p ∈ domainsGeo.drop 110, SubRefute p.1 (p.2-1) 1 :=
-  ball_cons relabel_903089525_7 (ball_cons sub_56 (ball_cons relabel_937168375_9 (ball_cons sub_58 (ball_cons sub_74 (ball_cons relabel_238608384_5 (ball_cons relabel_255651840_6 (ball_cons relabel_511303680_6 (ball_cons relabel_749912064_4 (ball_cons relabel_801042432_7 (ball_cons relabel_1056694272_7 (ball_cons relabel_238608398_6 (geoLanes122))))))))))))
-
-lemma geoLanes98 : ∀ p ∈ domainsGeo.drop 98, SubRefute p.1 (p.2-1) 1 :=
-  ball_cons relabel_886046772_5 (ball_cons relabel_903086133_6 (ball_cons relabel_920125494_6 (ball_cons relabel_988282938_6 (ball_cons relabel_1022361660_6 (ball_cons relabel_374867328_5 (ball_cons relabel_391906752_6 (ball_cons relabel_511182720_6 (ball_cons relabel_886050048_4 (ball_cons relabel_937168320_7 (ball_cons relabel_1056444288_7 (ball_cons relabel_886050100_6 (geoLanes110))))))))))))
-
-lemma geoLanes86 : ∀ p ∈ domainsGeo.drop 86, SubRefute p.1 (p.2-1) 1 :=
-  ball_cons sub_27 (ball_cons sub_53 (ball_cons relabel_939757112_6 (ball_cons sub_57 (ball_cons sub_72 (ball_cons sub_73 (ball_cons relabel_374865942_4 (ball_cons sub_10 (ball_cons relabel_664535079_5 (ball_cons sub_31 (ball_cons relabel_851968050_5 (ball_cons relabel_869007411_6 (geoLanes98))))))))))))
-
-lemma geoLanes74 : ∀ p ∈ domainsGeo.drop 74, SubRefute p.1 (p.2-1) 1 :=
-  ball_cons relabel_234938382_4 (ball_cons relabel_436314138_4 (ball_cons relabel_738377772_5 (ball_cons relabel_755159085_6 (ball_cons relabel_788721711_7 (ball_cons relabel_939753528_5 (ball_cons relabel_956534841_6 (ball_cons relabel_990097467_7 (ball_cons sub_35 (ball_cons sub_42 (ball_cons relabel_436315776_4 (ball_cons relabel_939757056_4 (geoLanes86))))))))))))
-
-lemma geoLanes62 : ∀ p ∈ domainsGeo.drop 62, SubRefute p.1 (p.2-1) 1 :=
-  ball_cons relabel_12250030_8 (ball_cons sub_21 (ball_cons relabel_14114165_7 (ball_cons relabel_14380470_8 (ball_cons relabel_14646775_9 (ball_cons relabel_14913080_6 (ball_cons sub_52 (ball_cons sub_67 (ball_cons sub_68 (ball_cons relabel_872418612_5 (ball_cons relabel_889195893_6 (ball_cons relabel_1006636860_6 (geoLanes74))))))))))))
-
-lemma geoLanes50 : ∀ p ∈ domainsGeo.drop 50, SubRefute p.1 (p.2-1) 1 :=
-  ball_cons relabel_13847808_4 (ball_cons relabel_14646720_7 (ball_cons relabel_14913024_4 (ball_cons relabel_15445632_5 (ball_cons sub_25 (ball_cons relabel_16510848_7 (ball_cons relabel_16777152_8 (ball_cons sub_17 (ball_cons sub_18 (ball_cons sub_49 (ball_cons relabel_11184810_5 (ball_cons relabel_11717420_6 (geoLanes62))))))))))))
-
-lemma geoLanes38 : ∀ p ∈ domainsGeo.drop 38, SubRefute p.1 (p.2-1) 1 :=
-  ball_cons relabel_15441978_6 (ball_cons relabel_15974460_7 (ball_cons relabel_16240701_8 (ball_cons relabel_3728256_5 (ball_cons relabel_3994560_6 (ball_cons relabel_5858688_5 (ball_cons relabel_6124992_6 (ball_cons sub_5 (ball_cons relabel_7989120_6 (ball_cons relabel_8255424_7 (ball_cons relabel_11717376_4 (ball_cons relabel_12516288_7 (geoLanes50))))))))))))
-
-lemma geoLanes26 : ∀ p ∈ domainsGeo.drop 26, SubRefute p.1 (p.2-1) 1 :=
-  ball_cons relabel_10383399_5 (ball_cons relabel_11182122_4 (ball_cons relabel_11714604_5 (ball_cons relabel_11980845_6 (ball_cons relabel_12247086_6 (ball_cons relabel_13312050_5 (ball_cons relabel_13578291_6 (ball_cons relabel_13844532_5 (ball_cons sub_22 (ball_cons relabel_14377014_6 (ball_cons relabel_14909496_5 (ball_cons relabel_15175737_6 (geoLanes38))))))))))))
-
-lemma geoLanes14 : ∀ p ∈ domainsGeo.drop 14, SubRefute p.1 (p.2-1) 1 :=
-  ball_cons relabel_10226151_5 (ball_cons relabel_12061614_5 (ball_cons relabel_13634868_4 (ball_cons relabel_13897077_5 (ball_cons relabel_15732540_5 (ball_cons relabel_3727374_5 (ball_cons relabel_3993615_6 (ball_cons relabel_5857302_4 (ball_cons relabel_7454748_5 (ball_cons relabel_7720989_6 (ball_cons relabel_7987230_6 (ball_cons relabel_10117158_4 (geoLanes26))))))))))))
-
-lemma geoLanes2 : ∀ p ∈ domainsGeo.drop 2, SubRefute p.1 (p.2-1) 1 :=
-  ball_cons relabel_120669_6 (ball_cons relabel_128991_7 (ball_cons relabel_183084_5 (ball_cons relabel_187245_6 (ball_cons relabel_195567_7 (ball_cons sub_2 (ball_cons relabel_220533_6 (ball_cons relabel_233016_5 (ball_cons relabel_237177_6 (ball_cons sub_16 (ball_cons sub_38 (ball_cons relabel_9963942_4 (geoLanes14))))))))))))
-
-lemma geoLanes0 : ∀ p ∈ domainsGeo.drop 0, SubRefute p.1 (p.2-1) 1 :=
-  ball_cons relabel_58254_4 (ball_cons sub_0 (geoLanes2))
-namespace RootRestrictions
-
-abbrev restrictionGuard : ℕ := 0x820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820820
-
-abbrev comparisonMask : ℕ := 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
-
-def mergeInputs (isOr : Bool) (x y : W) : W :=
-  let combine := if isOr then Nat.lor else Nat.land
-  let flatZero := if isOr then x.a &&& y.a else x.a ||| y.a
-  packedInput (combine x.tt y.tt) (combine x.lo y.lo) (combine x.hi y.hi)
-    flatZero (combine x.b y.b)
-
-def negateInput (x : W) : W :=
-  ⟨CELL_FULL ^^^ x.tt, comparisonMask ^^^ x.lo, comparisonMask ^^^ x.hi,
-    x.hi &&& x.s1, x.s1, x.b, x.a, x.c⟩
-
-def binaryState (initial : ℕ) (a b z : W) (retained : ℕ) (rest : List W) : St :=
-  ⟨z.tt, initial + (a.c &&& b.c) - z.c - retained, z :: rest⟩
-
-def unaryState (initial : ℕ) (a z : W) (retained : ℕ) (rest : List W) : St :=
-  ⟨z.tt, initial - a.c - retained, z :: rest⟩
-
-def input0 : W := inpGeo[0]'(by decide)
-def input1 : W := inpGeo[1]'(by decide)
-def input2 : W := inpGeo[2]'(by decide)
-def input3 : W := inpGeo[3]'(by decide)
-def input4 : W := inpGeo[4]'(by decide)
-def input5 : W := inpGeo[5]'(by decide)
-def input6 : W := inpGeo[6]'(by decide)
-def input7 : W := inpGeo[7]'(by decide)
-def input8 : W := inpGeo[8]'(by decide)
-def input9 : W := inpGeo[9]'(by decide)
-def input10 : W := inpGeo[10]'(by decide)
-def input11 : W := inpGeo[11]'(by decide)
-def wire12 : W := mergeInputs true input0 input1
-def wire13 : W := mergeInputs true input0 input2
-def wire14 : W := mergeInputs true input0 input3
-def wire15 : W := mergeInputs true input1 input3
-def wire16 : W := mergeInputs true input2 input3
-def wire17 : W := mergeInputs true input0 input4
-def wire18 : W := mergeInputs true input3 input4
-def wire19 : W := mergeInputs true input0 input6
-def wire20 : W := mergeInputs true input1 input6
-def wire21 : W := mergeInputs true input2 input6
-def wire22 : W := mergeInputs true input3 input6
-def wire23 : W := mergeInputs true input4 input6
-def wire24 : W := mergeInputs true input0 input7
-def wire25 : W := mergeInputs true input1 input7
-def wire26 : W := mergeInputs true input2 input7
-def wire27 : W := mergeInputs true input4 input7
-def wire28 : W := mergeInputs true input0 input8
-def wire29 : W := mergeInputs true input1 input8
-def wire30 : W := mergeInputs true input2 input8
-def wire31 : W := mergeInputs true input3 input8
-def wire32 : W := mergeInputs true input6 input8
-def wire33 : W := mergeInputs true input7 input8
-def wire34 : W := mergeInputs true input0 input9
-def wire35 : W := mergeInputs true input1 input9
-def wire36 : W := mergeInputs true input2 input9
-def wire37 : W := mergeInputs true input3 input9
-def wire38 : W := mergeInputs true input6 input9
-def wire39 : W := mergeInputs true input7 input9
-def wire40 : W := mergeInputs true input8 input9
-def wire41 : W := mergeInputs true input0 input10
-def wire42 : W := mergeInputs true input1 input10
-def wire43 : W := mergeInputs true input2 input10
-def wire44 : W := mergeInputs true input3 input10
-def wire45 : W := mergeInputs true input7 input10
-def wire46 : W := mergeInputs true input8 input10
-def wire47 : W := mergeInputs true input9 input10
-def wire48 : W := negateInput input11
-def wire49 : W := mergeInputs true input0 input11
-def wire50 : W := mergeInputs true input1 input11
-def wire51 : W := mergeInputs true input2 input11
-def wire52 : W := mergeInputs true input3 input11
-def wire53 : W := mergeInputs true input4 input11
-def wire54 : W := mergeInputs true input7 input11
-def wire55 : W := mergeInputs true input8 input11
-def wire56 : W := mergeInputs true input9 input11
-def wire57 : W := negateInput input10
-def wire58 : W := mergeInputs true input10 input11
-def wire59 : W := negateInput input9
-def wire60 : W := negateInput input8
-def wire61 : W := mergeInputs true input0 input5
-def wire62 : W := mergeInputs true input5 input11
-def wire63 : W := negateInput input3
-def wire64 : W := negateInput input0
-
-def allowance0 : ℕ := 0x8218a28608208218a28a08208a18618618a28e38e08218a18628a28608628a28a38e18a18a28e38e38a28e28208a18a38a18618628e38e28a38e38e18a18628a28a38e38e28a28a28a28e38e48618628e38e48a28a28a28a29248a28a08208a18628a18a38e38e28a28e38a38a38e38e38e38e18628a28a28a28a28a28e38e38e39238e38e38e38e18628a28a28a28e38e4
-def states0B : List St :=
-  [binaryState allowance0 input0 input1 wire12 input0.c [input0, input2, input3, input4, input6, input7, input8, input9, input10],
-   binaryState allowance0 input0 input2 wire13 input0.c [input0, input1, input3, input4, input6, input7, input8, input9, input10],
-   binaryState allowance0 input0 input3 wire14 input0.c [input0, input1, input2, input4, input6, input7, input8, input9, input10],
-   binaryState allowance0 input0 input4 wire17 input0.c [input0, input1, input2, input3, input6, input7, input8, input9, input10],
-   binaryState allowance0 input0 input6 wire19 0 [input1, input2, input3, input4, input7, input8, input9, input10],
-   binaryState allowance0 input0 input6 wire19 input0.c [input0, input1, input2, input3, input4, input7, input8, input9, input10],
-   binaryState allowance0 input0 input8 wire28 input8.c [input8, input1, input2, input3, input4, input6, input7, input9, input10],
-   binaryState allowance0 input0 input8 wire28 (input0.c + input8.c) [input0, input8, input1, input2, input3, input4, input6, input7, input9, input10],
-   binaryState allowance0 input0 input9 wire34 input0.c [input0, input1, input2, input3, input4, input6, input7, input8, input10],
-   binaryState allowance0 input0 input9 wire34 (input0.c + input9.c) [input0, input9, input1, input2, input3, input4, input6, input7, input8, input10],
-   binaryState allowance0 input1 input7 wire25 0 [input0, input2, input3, input4, input6, input8, input9, input10],
-   binaryState allowance0 input1 input10 wire42 0 [input0, input2, input3, input4, input6, input7, input8, input9],
-   binaryState allowance0 input2 input7 wire26 0 [input0, input1, input3, input4, input6, input8, input9, input10],
-   binaryState allowance0 input2 input9 wire36 0 [input0, input1, input3, input4, input6, input7, input8, input10],
-   binaryState allowance0 input2 input9 wire36 input9.c [input9, input0, input1, input3, input4, input6, input7, input8, input10],
-   binaryState allowance0 input3 input8 wire31 0 [input0, input1, input2, input4, input6, input7, input9, input10],
-   binaryState allowance0 input3 input8 wire31 input8.c [input8, input0, input1, input2, input4, input6, input7, input9, input10],
-   binaryState allowance0 input4 input7 wire27 0 [input0, input1, input2, input3, input6, input8, input9, input10],
-   binaryState allowance0 input6 input8 wire32 input8.c [input8, input0, input1, input2, input3, input4, input7, input9, input10],
-   binaryState allowance0 input6 input9 wire38 input9.c [input9, input0, input1, input2, input3, input4, input7, input8, input10],
-   binaryState allowance0 input7 input8 wire33 input8.c [input8, input0, input1, input2, input3, input4, input6, input9, input10],
-   binaryState allowance0 input7 input9 wire39 input9.c [input9, input0, input1, input2, input3, input4, input6, input8, input10],
-   binaryState allowance0 input8 input9 wire40 input8.c [input8, input0, input1, input2, input3, input4, input6, input7, input10],
-   binaryState allowance0 input8 input9 wire40 input9.c [input9, input0, input1, input2, input3, input4, input6, input7, input10],
-   binaryState allowance0 input8 input9 wire40 (input8.c + input9.c) [input8, input9, input0, input1, input2, input3, input4, input6, input7, input10],
-   binaryState allowance0 input8 input10 wire46 input8.c [input8, input0, input1, input2, input3, input4, input6, input7, input9],
-   binaryState allowance0 input9 input10 wire47 input9.c [input9, input0, input1, input2, input3, input4, input6, input7, input8]]
+lemma bounds25 : lowerBounds available 1 (cuts.drop 25) := ⟨verifiedCut (by decide +kernel), strengthenAvailability (by decide +kernel) sub_63, strengthenAvailability (by decide +kernel) relabel_50175934510_7, strengthenAvailability (by decide +kernel) relabel_49404185518_7, strengthenAvailability (by decide +kernel) relabel_63265308730_7, bounds30⟩
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-lemma enumerate0B : (((litGeo.drop 0).take 1).flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)) = states0B := by decide +kernel
+lemma bounds20 : lowerBounds available 1 (cuts.drop 20) := ⟨verifiedCut (by decide +kernel), verifiedCut (by decide +kernel), verifiedCut (by decide +kernel), verifiedCut (by decide +kernel), strengthenAvailability (by decide +kernel) sub_60, bounds25⟩
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-lemma checked0B : (((litGeo.drop 0).take 1).flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)).all (rejectGeo 12 1) = true := by
-  rw [enumerate0B]
-  exact all_of_pieces states0B (rejectGeo 12 1) [1, 1, 1, 1, 1, 1, 4, 2, 3, 2, 1, 4, 5] ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-def states0U : List St :=
-  [unaryState allowance0 input0 wire64 0 [input1, input2, input3, input4, input6, input7, input8, input9, input10],
-   unaryState allowance0 input8 wire60 0 [input0, input1, input2, input3, input4, input6, input7, input9, input10],
-   unaryState allowance0 input9 wire59 0 [input0, input1, input2, input3, input4, input6, input7, input8, input10]]
+lemma bounds15 : lowerBounds available 1 (cuts.drop 15) := ⟨strengthenAvailability (by decide +kernel) relabel_32723558400_7, strengthenAvailability (by decide +kernel) relabel_32723437440_7, verifiedCut (by decide +kernel), verifiedCut (by decide +kernel), verifiedCut (by decide +kernel), bounds20⟩
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-lemma enumerate0U : (((litGeo.drop 0).take 1).flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)) = states0U := by decide +kernel
+lemma bounds10 : lowerBounds available 1 (cuts.drop 10) := ⟨verifiedCut (by decide +kernel), verifiedCut (by decide +kernel), verifiedCut (by decide +kernel), verifiedCut (by decide +kernel), verifiedCut (by decide +kernel), bounds15⟩
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-lemma checked0U : (((litGeo.drop 0).take 1).flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)).all (rejectGeo 12 0) = true := by
-  rw [enumerate0U]
-  exact all_of_pieces states0U (rejectGeo 12 0) [3] ⟨by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-lemma checkedRoot0 : ((litGeo.drop 0).take 1).all (rejectGeo 13 1) = true :=
-  expand_refute 68719476735 1567445865 67152030870 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 10 1 ((litGeo.drop 0).take 1) (by decide +kernel) checked0B checked0U
+lemma bounds5 : lowerBounds available 1 (cuts.drop 5) := ⟨verifiedCut (by decide +kernel), verifiedCut (by decide +kernel), verifiedCut (by decide +kernel), verifiedCut (by decide +kernel), verifiedCut (by decide +kernel), bounds10⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma lower : lowerBounds available 1 cuts := ⟨verifiedCut (by decide +kernel), verifiedCut (by decide +kernel), verifiedCut (by decide +kernel), verifiedCut (by decide +kernel), verifiedCut (by decide +kernel), bounds5⟩
+abbrev statesR0 := ((roots.drop 0).take 1)
+abbrev statesR0B := statesR0.flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 12)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B0 : ((statesR0B.drop 0).take 2).all (reject 12 1) = true := by decide +kernel
+abbrev statesR0B1 := ((statesR0B.drop 2).take 1)
+abbrev statesR0B1B := statesR0B1.flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 11)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B1B0 : ((statesR0B1B.drop 0).take 27).all (reject 11 1) = true := by decide +kernel
+abbrev statesR0B1U := statesR0B1.flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 11)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B1U0 : ((statesR0B1U.drop 0).take 4).all (reject 11 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B1 : statesR0B1.all (reject 12 1) = true := by
+  apply splitSearch (depth := 9) [27] [4]
+  · decide +kernel
+  · exact ⟨partR0B1B0, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0B1U0, finishedPieces (by decide +kernel)⟩
+abbrev statesR0B2 := ((statesR0B.drop 3).take 1)
+abbrev statesR0B2B := statesR0B2.flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 11)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B2B0 : ((statesR0B2B.drop 0).take 15).all (reject 11 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B2B1 : ((statesR0B2B.drop 15).take 4).all (reject 11 1) = true := by decide +kernel
+abbrev statesR0B2U := statesR0B2.flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 11)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B2U0 : ((statesR0B2U.drop 0).take 4).all (reject 11 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B2 : statesR0B2.all (reject 12 1) = true := by
+  apply splitSearch (depth := 9) [15, 4] [4]
+  · decide +kernel
+  · exact ⟨partR0B2B0, partR0B2B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0B2U0, finishedPieces (by decide +kernel)⟩
+abbrev statesR0B3 := ((statesR0B.drop 4).take 1)
+abbrev statesR0B3B := statesR0B3.flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 11)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B3B0 : ((statesR0B3B.drop 0).take 19).all (reject 11 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B3B1 : ((statesR0B3B.drop 19).take 4).all (reject 11 1) = true := by decide +kernel
+abbrev statesR0B3U := statesR0B3.flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 11)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B3U0 : ((statesR0B3U.drop 0).take 3).all (reject 11 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B3 : statesR0B3.all (reject 12 1) = true := by
+  apply splitSearch (depth := 9) [19, 4] [3]
+  · decide +kernel
+  · exact ⟨partR0B3B0, partR0B3B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0B3U0, finishedPieces (by decide +kernel)⟩
+abbrev statesR0B4 := ((statesR0B.drop 5).take 1)
+abbrev statesR0B4B := statesR0B4.flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 11)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B4B0 : ((statesR0B4B.drop 0).take 11).all (reject 11 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B4B1 : ((statesR0B4B.drop 11).take 3).all (reject 11 1) = true := by decide +kernel
+abbrev statesR0B4U := statesR0B4.flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 11)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B4U0 : ((statesR0B4U.drop 0).take 4).all (reject 11 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B4 : statesR0B4.all (reject 12 1) = true := by
+  apply splitSearch (depth := 9) [11, 3] [4]
+  · decide +kernel
+  · exact ⟨partR0B4B0, partR0B4B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0B4U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B5 : ((statesR0B.drop 6).take 2).all (reject 12 1) = true := by decide +kernel
+abbrev statesR0B6 := ((statesR0B.drop 8).take 1)
+abbrev statesR0B6B := statesR0B6.flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 11)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B6B0 : ((statesR0B6B.drop 0).take 12).all (reject 11 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B6B1 : ((statesR0B6B.drop 12).take 9).all (reject 11 1) = true := by decide +kernel
+abbrev statesR0B6U := statesR0B6.flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 11)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B6U0 : ((statesR0B6U.drop 0).take 3).all (reject 11 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B6 : statesR0B6.all (reject 12 1) = true := by
+  apply splitSearch (depth := 9) [12, 9] [3]
+  · decide +kernel
+  · exact ⟨partR0B6B0, partR0B6B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0B6U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B7 : ((statesR0B.drop 9).take 3).all (reject 12 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B8 : ((statesR0B.drop 12).take 1).all (reject 12 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B9 : ((statesR0B.drop 13).take 2).all (reject 12 1) = true := by decide +kernel
+abbrev statesR0B10 := ((statesR0B.drop 15).take 1)
+abbrev statesR0B10B := statesR0B10.flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 11)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B10B0 : ((statesR0B10B.drop 0).take 21).all (reject 11 1) = true := by decide +kernel
+abbrev statesR0B10U := statesR0B10.flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 11)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B10U0 : ((statesR0B10U.drop 0).take 3).all (reject 11 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B10 : statesR0B10.all (reject 12 1) = true := by
+  apply splitSearch (depth := 9) [21] [3]
+  · decide +kernel
+  · exact ⟨partR0B10B0, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0B10U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B11 : ((statesR0B.drop 16).take 4).all (reject 12 1) = true := by decide +kernel
+abbrev statesR0B12 := ((statesR0B.drop 20).take 1)
+abbrev statesR0B12B := statesR0B12.flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 11)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B12B0 : ((statesR0B12B.drop 0).take 11).all (reject 11 1) = true := by decide +kernel
+abbrev statesR0B12U := statesR0B12.flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 11)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B12U0 : ((statesR0B12U.drop 0).take 1).all (reject 11 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B12 : statesR0B12.all (reject 12 1) = true := by
+  apply splitSearch (depth := 9) [11] [1]
+  · decide +kernel
+  · exact ⟨partR0B12B0, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0B12U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B13 : ((statesR0B.drop 21).take 3).all (reject 12 1) = true := by decide +kernel
+abbrev statesR0B14 := ((statesR0B.drop 24).take 1)
+abbrev statesR0B14B := statesR0B14.flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 11)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B14B0 : ((statesR0B14B.drop 0).take 25).all (reject 11 1) = true := by decide +kernel
+abbrev statesR0B14U := statesR0B14.flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 11)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B14U0 : ((statesR0B14U.drop 0).take 3).all (reject 11 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B14 : statesR0B14.all (reject 12 1) = true := by
+  apply splitSearch (depth := 9) [25] [3]
+  · decide +kernel
+  · exact ⟨partR0B14B0, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0B14U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B15 : ((statesR0B.drop 25).take 3).all (reject 12 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B16 : ((statesR0B.drop 28).take 1).all (reject 12 1) = true := by decide +kernel
+abbrev statesR0B17 := ((statesR0B.drop 29).take 1)
+abbrev statesR0B17B := statesR0B17.flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 11)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B17B0 : ((statesR0B17B.drop 0).take 20).all (reject 11 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B17B1 : ((statesR0B17B.drop 20).take 5).all (reject 11 1) = true := by decide +kernel
+abbrev statesR0B17U := statesR0B17.flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 11)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B17U0 : ((statesR0B17U.drop 0).take 4).all (reject 11 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B17 : statesR0B17.all (reject 12 1) = true := by
+  apply splitSearch (depth := 9) [20, 5] [4]
+  · decide +kernel
+  · exact ⟨partR0B17B0, partR0B17B1, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0B17U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B18 : ((statesR0B.drop 30).take 3).all (reject 12 1) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B19 : ((statesR0B.drop 33).take 1).all (reject 12 1) = true := by decide +kernel
+abbrev statesR0B20 := ((statesR0B.drop 34).take 1)
+abbrev statesR0B20B := statesR0B20.flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 11)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B20B0 : ((statesR0B20B.drop 0).take 15).all (reject 11 1) = true := by decide +kernel
+abbrev statesR0B20U := statesR0B20.flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 11)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B20U0 : ((statesR0B20U.drop 0).take 3).all (reject 11 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B20 : statesR0B20.all (reject 12 1) = true := by
+  apply splitSearch (depth := 9) [15] [3]
+  · decide +kernel
+  · exact ⟨partR0B20B0, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0B20U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0B21 : ((statesR0B.drop 35).take 7).all (reject 12 1) = true := by decide +kernel
+abbrev statesR0U := statesR0.flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 0x20820820820820820820820820820820820820820820820820820 12)
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0U0 : ((statesR0U.drop 0).take 3).all (reject 12 0) = true := by decide +kernel
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma partR0 : statesR0.all (reject 13 1) = true := by
+  apply splitSearch (depth := 10) [2, 1, 1, 1, 1, 2, 1, 3, 1, 2, 1, 4, 1, 3, 1, 3, 1, 1, 3, 1, 1, 7] [3]
+  · decide +kernel
+  · exact ⟨partR0B0, partR0B1, partR0B2, partR0B3, partR0B4, partR0B5, partR0B6, partR0B7, partR0B8, partR0B9, partR0B10, partR0B11, partR0B12, partR0B13, partR0B14, partR0B15, partR0B16, partR0B17, partR0B18, partR0B19, partR0B20, partR0B21, finishedPieces (by decide +kernel)⟩
+  · exact ⟨partR0U0, finishedPieces (by decide +kernel)⟩
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma rejected : roots.all (reject 13 1) = true := all_of_pieces _ _ [1] ⟨partR0, finishedPieces (by decide +kernel)⟩
+end PEqualNP.Outside.V_meta_124683__k14.Foudress.Area4063
 
-def allowance1 : ℕ := 0x8608618208208628628608208618618628e38e28e08218618628a38618a18a18628a18a28e38a38a38a38a38208a28628618618a39228e28e48a38e18a18628a28a38a28a28a28a28a29249238618628a28e38a28a28a38e38e48a28a08208a18628a28e48a28e28a28e38a38e48a28a28a38e18628a28a28a28a38e39249228a28e38e38e39249218628a28a38e38a28a4
-def states1B : List St :=
-  [binaryState allowance1 input0 input7 wire24 0 [input1, input2, input3, input4, input6, input8, input9, input11],
-   binaryState allowance1 input0 input8 wire28 0 [input1, input2, input3, input4, input6, input7, input9, input11],
-   binaryState allowance1 input0 input8 wire28 input8.c [input8, input1, input2, input3, input4, input6, input7, input9, input11],
-   binaryState allowance1 input1 input7 wire25 0 [input0, input2, input3, input4, input6, input8, input9, input11],
-   binaryState allowance1 input1 input11 wire50 0 [input0, input2, input3, input4, input6, input7, input8, input9],
-   binaryState allowance1 input2 input6 wire21 0 [input0, input1, input3, input4, input7, input8, input9, input11],
-   binaryState allowance1 input2 input9 wire36 input9.c [input9, input0, input1, input3, input4, input6, input7, input8, input11],
-   binaryState allowance1 input3 input6 wire22 0 [input0, input1, input2, input4, input7, input8, input9, input11],
-   binaryState allowance1 input3 input8 wire31 input8.c [input8, input0, input1, input2, input4, input6, input7, input9, input11],
-   binaryState allowance1 input4 input6 wire23 0 [input0, input1, input2, input3, input7, input8, input9, input11],
-   binaryState allowance1 input6 input8 wire32 input8.c [input8, input0, input1, input2, input3, input4, input7, input9, input11],
-   binaryState allowance1 input6 input9 wire38 input9.c [input9, input0, input1, input2, input3, input4, input7, input8, input11],
-   binaryState allowance1 input7 input8 wire33 input8.c [input8, input0, input1, input2, input3, input4, input6, input9, input11],
-   binaryState allowance1 input7 input9 wire39 input9.c [input9, input0, input1, input2, input3, input4, input6, input8, input11],
-   binaryState allowance1 input8 input9 wire40 input8.c [input8, input0, input1, input2, input3, input4, input6, input7, input11],
-   binaryState allowance1 input8 input9 wire40 input9.c [input9, input0, input1, input2, input3, input4, input6, input7, input11],
-   binaryState allowance1 input8 input9 wire40 (input8.c + input9.c) [input8, input9, input0, input1, input2, input3, input4, input6, input7, input11],
-   binaryState allowance1 input8 input11 wire55 input8.c [input8, input0, input1, input2, input3, input4, input6, input7, input9],
-   binaryState allowance1 input9 input11 wire56 input9.c [input9, input0, input1, input2, input3, input4, input6, input7, input8]]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma enumerate1B : (((litGeo.drop 1).take 1).flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)) = states1B := by decide +kernel
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma checked1B : (((litGeo.drop 1).take 1).flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)).all (rejectGeo 12 1) = true := by
-  rw [enumerate1B]
-  exact all_of_pieces states1B (rejectGeo 12 1) [1, 1, 2, 2, 1, 1, 2, 3, 6] ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-def states1U : List St :=
-  [unaryState allowance1 input8 wire60 0 [input0, input1, input2, input3, input4, input6, input7, input9, input11],
-   unaryState allowance1 input9 wire59 0 [input0, input1, input2, input3, input4, input6, input7, input8, input11]]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma enumerate1U : (((litGeo.drop 1).take 1).flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)) = states1U := by decide +kernel
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma checked1U : (((litGeo.drop 1).take 1).flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)).all (rejectGeo 12 0) = true := by
-  rw [enumerate1U]
-  exact all_of_pieces states1U (rejectGeo 12 0) [2] ⟨by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-lemma checkedRoot1 : ((litGeo.drop 1).take 1).all (rejectGeo 13 1) = true :=
-  expand_refute 68719476735 1567445865 67152030870 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 10 1 ((litGeo.drop 1).take 1) (by decide +kernel) checked1B checked1U
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
 
-def allowance2 : ℕ := 0x8208618208208218618608208618618618a28a38a08218618628a28608618618628e18a18a28a28a28a28a28208e18628618618628e28a28a38a28a18a28a38e28e48a38e28a38e38e38e49248618628a28e38a28a28a28a28e38a38e08208a28a38e18a38a28a28a28e38e48a38a28a38e28a18628a28e38e38e28a28e49228a29228a39248e49218628a38e28a28a28a3
-def states2B : List St :=
-  [binaryState allowance2 input0 input6 wire19 0 [input1, input2, input3, input4, input7, input8, input10, input11],
-   binaryState allowance2 input0 input8 wire28 input8.c [input8, input1, input2, input3, input4, input6, input7, input10, input11],
-   binaryState allowance2 input1 input6 wire20 0 [input0, input2, input3, input4, input7, input8, input10, input11],
-   binaryState allowance2 input2 input7 wire26 0 [input0, input1, input3, input4, input6, input8, input10, input11],
-   binaryState allowance2 input2 input11 wire51 0 [input0, input1, input3, input4, input6, input7, input8, input10],
-   binaryState allowance2 input3 input6 wire22 0 [input0, input1, input2, input4, input7, input8, input10, input11],
-   binaryState allowance2 input3 input8 wire31 input8.c [input8, input0, input1, input2, input4, input6, input7, input10, input11],
-   binaryState allowance2 input4 input6 wire23 0 [input0, input1, input2, input3, input7, input8, input10, input11],
-   binaryState allowance2 input6 input8 wire32 input8.c [input8, input0, input1, input2, input3, input4, input7, input10, input11],
-   binaryState allowance2 input7 input8 wire33 input8.c [input8, input0, input1, input2, input3, input4, input6, input10, input11],
-   binaryState allowance2 input8 input10 wire46 input8.c [input8, input0, input1, input2, input3, input4, input6, input7, input11],
-   binaryState allowance2 input8 input11 wire55 input8.c [input8, input0, input1, input2, input3, input4, input6, input7, input10]]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma enumerate2B : (((litGeo.drop 2).take 1).flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)) = states2B := by decide +kernel
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma checked2B : (((litGeo.drop 2).take 1).flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)).all (rejectGeo 12 1) = true := by
-  rw [enumerate2B]
-  exact all_of_pieces states2B (rejectGeo 12 1) [2, 6, 4] ⟨by decide +kernel, by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-def states2U : List St :=
-  [unaryState allowance2 input8 wire60 0 [input0, input1, input2, input3, input4, input6, input7, input10, input11]]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma enumerate2U : (((litGeo.drop 2).take 1).flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)) = states2U := by decide +kernel
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma checked2U : (((litGeo.drop 2).take 1).flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)).all (rejectGeo 12 0) = true := by
-  rw [enumerate2U]
-  exact all_of_pieces states2U (rejectGeo 12 0) [1] ⟨by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-lemma checkedRoot2 : ((litGeo.drop 2).take 1).all (rejectGeo 13 1) = true :=
-  expand_refute 68719476735 1567445865 67152030870 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 10 1 ((litGeo.drop 2).take 1) (by decide +kernel) checked2B checked2U
-
-def allowance3 : ℕ := 0x8208618208208218618608208618628a18a38a28a08228618638e28a08618618628a18e18a38a28a28e38a28208a18628618618629228a28a38a28a18a18628a28a38a28a28e28a28e38e38e38618638a29248a28e38e28a29238a28a08208e18628a18a48a28a28a29248a38a38a28a28a28a18638e38a28a38e28a29238e28a28e28a38e38e38e18638e28a28a28a28a3
-def states3B : List St :=
-  [binaryState allowance3 input0 input7 wire24 0 [input1, input2, input3, input4, input6, input9, input10, input11],
-   binaryState allowance3 input0 input10 wire41 0 [input1, input2, input3, input4, input6, input7, input9, input11],
-   binaryState allowance3 input1 input6 wire20 0 [input0, input2, input3, input4, input7, input9, input10, input11],
-   binaryState allowance3 input2 input6 wire21 0 [input0, input1, input3, input4, input7, input9, input10, input11],
-   binaryState allowance3 input2 input9 wire36 input9.c [input9, input0, input1, input3, input4, input6, input7, input10, input11],
-   binaryState allowance3 input3 input11 wire52 0 [input0, input1, input2, input4, input6, input7, input9, input10],
-   binaryState allowance3 input4 input6 wire23 0 [input0, input1, input2, input3, input7, input9, input10, input11],
-   binaryState allowance3 input6 input9 wire38 input9.c [input9, input0, input1, input2, input3, input4, input7, input10, input11],
-   binaryState allowance3 input7 input9 wire39 input9.c [input9, input0, input1, input2, input3, input4, input6, input10, input11],
-   binaryState allowance3 input9 input10 wire47 input9.c [input9, input0, input1, input2, input3, input4, input6, input7, input11],
-   binaryState allowance3 input9 input11 wire56 input9.c [input9, input0, input1, input2, input3, input4, input6, input7, input10]]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma enumerate3B : (((litGeo.drop 3).take 1).flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)) = states3B := by decide +kernel
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma checked3B : (((litGeo.drop 3).take 1).flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)).all (rejectGeo 12 1) = true := by
-  rw [enumerate3B]
-  exact all_of_pieces states3B (rejectGeo 12 1) [1, 3, 3, 4] ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-def states3U : List St :=
-  [unaryState allowance3 input9 wire59 0 [input0, input1, input2, input3, input4, input6, input7, input10, input11]]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma enumerate3U : (((litGeo.drop 3).take 1).flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)) = states3U := by decide +kernel
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma checked3U : (((litGeo.drop 3).take 1).flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)).all (rejectGeo 12 0) = true := by
-  rw [enumerate3U]
-  exact all_of_pieces states3U (rejectGeo 12 0) [1] ⟨by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-lemma checkedRoot3 : ((litGeo.drop 3).take 1).all (rejectGeo 13 1) = true :=
-  expand_refute 68719476735 1567445865 67152030870 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 10 1 ((litGeo.drop 3).take 1) (by decide +kernel) checked3B checked3U
-
-def allowance4 : ℕ := 0x8208a28208618228a18608618628a18618e28a28a18628a28a38e38a08a28618a38a28e18e28e28e28e28e38218e18638618a28638e38a28a48a28a18e18638e28a48a28a38a28e38a28e38e38628a38a39238a38a38e28e38e38e38e08618e18638e18e38e38a28a38e48a48a48a28e28a28a28a28e38a38e28a28e38e38e28e38e28a49248e38e28a38e38e28e38a38e3
-def states4B : List St :=
-  [binaryState allowance4 input0 input3 wire14 input3.c [input3, input1, input2, input4, input6, input8, input9, input10, input11],
-   binaryState allowance4 input0 input8 wire28 0 [input1, input2, input3, input4, input6, input9, input10, input11],
-   binaryState allowance4 input0 input8 wire28 input8.c [input8, input1, input2, input3, input4, input6, input9, input10, input11],
-   binaryState allowance4 input0 input10 wire41 0 [input1, input2, input3, input4, input6, input8, input9, input11],
-   binaryState allowance4 input1 input3 wire15 input3.c [input3, input0, input2, input4, input6, input8, input9, input10, input11],
-   binaryState allowance4 input1 input10 wire42 0 [input0, input2, input3, input4, input6, input8, input9, input11],
-   binaryState allowance4 input1 input11 wire50 0 [input0, input2, input3, input4, input6, input8, input9, input10],
-   binaryState allowance4 input2 input3 wire16 input3.c [input3, input0, input1, input4, input6, input8, input9, input10, input11],
-   binaryState allowance4 input2 input9 wire36 0 [input0, input1, input3, input4, input6, input8, input10, input11],
-   binaryState allowance4 input2 input9 wire36 input9.c [input9, input0, input1, input3, input4, input6, input8, input10, input11],
-   binaryState allowance4 input2 input11 wire51 0 [input0, input1, input3, input4, input6, input8, input9, input10],
-   binaryState allowance4 input3 input4 wire18 input3.c [input3, input0, input1, input2, input6, input8, input9, input10, input11],
-   binaryState allowance4 input3 input6 wire22 0 [input0, input1, input2, input4, input8, input9, input10, input11],
-   binaryState allowance4 input3 input6 wire22 input3.c [input3, input0, input1, input2, input4, input8, input9, input10, input11],
-   binaryState allowance4 input3 input8 wire31 input8.c [input8, input0, input1, input2, input4, input6, input9, input10, input11],
-   binaryState allowance4 input3 input8 wire31 (input3.c + input8.c) [input3, input8, input0, input1, input2, input4, input6, input9, input10, input11],
-   binaryState allowance4 input3 input9 wire37 input3.c [input3, input0, input1, input2, input4, input6, input8, input10, input11],
-   binaryState allowance4 input3 input9 wire37 (input3.c + input9.c) [input3, input9, input0, input1, input2, input4, input6, input8, input10, input11],
-   binaryState allowance4 input3 input10 wire44 input3.c [input3, input0, input1, input2, input4, input6, input8, input9, input11],
-   binaryState allowance4 input4 input11 wire53 0 [input0, input1, input2, input3, input6, input8, input9, input10],
-   binaryState allowance4 input6 input8 wire32 input8.c [input8, input0, input1, input2, input3, input4, input9, input10, input11],
-   binaryState allowance4 input6 input9 wire38 input9.c [input9, input0, input1, input2, input3, input4, input8, input10, input11],
-   binaryState allowance4 input8 input9 wire40 input8.c [input8, input0, input1, input2, input3, input4, input6, input10, input11],
-   binaryState allowance4 input8 input9 wire40 input9.c [input9, input0, input1, input2, input3, input4, input6, input10, input11],
-   binaryState allowance4 input8 input9 wire40 (input8.c + input9.c) [input8, input9, input0, input1, input2, input3, input4, input6, input10, input11],
-   binaryState allowance4 input8 input10 wire46 input8.c [input8, input0, input1, input2, input3, input4, input6, input9, input11],
-   binaryState allowance4 input8 input11 wire55 input8.c [input8, input0, input1, input2, input3, input4, input6, input9, input10],
-   binaryState allowance4 input9 input10 wire47 input9.c [input9, input0, input1, input2, input3, input4, input6, input8, input11],
-   binaryState allowance4 input9 input11 wire56 input9.c [input9, input0, input1, input2, input3, input4, input6, input8, input10]]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma enumerate4B : (((litGeo.drop 4).take 1).flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)) = states4B := by decide +kernel
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma checked4B : (((litGeo.drop 4).take 1).flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)).all (rejectGeo 12 1) = true := by
-  rw [enumerate4B]
-  exact all_of_pieces states4B (rejectGeo 12 1) [1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 1, 1, 2, 3, 2] ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-def states4U : List St :=
-  [unaryState allowance4 input3 wire63 0 [input0, input1, input2, input4, input6, input8, input9, input10, input11],
-   unaryState allowance4 input8 wire60 0 [input0, input1, input2, input3, input4, input6, input9, input10, input11],
-   unaryState allowance4 input9 wire59 0 [input0, input1, input2, input3, input4, input6, input8, input10, input11]]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma enumerate4U : (((litGeo.drop 4).take 1).flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)) = states4U := by decide +kernel
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma checked4U : (((litGeo.drop 4).take 1).flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)).all (rejectGeo 12 0) = true := by
-  rw [enumerate4U]
-  exact all_of_pieces states4U (rejectGeo 12 0) [3] ⟨by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-lemma checkedRoot4 : ((litGeo.drop 4).take 1).all (rejectGeo 13 1) = true :=
-  expand_refute 68719476735 1567445865 67152030870 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 10 1 ((litGeo.drop 4).take 1) (by decide +kernel) checked4B checked4U
-
-def allowance5 : ℕ := 0x8618628618218628a28a18218a18a18a28e38e38e08628a18a38e38a18a28a28a38e28e28e38e38e38e38e38618e28a38a28628a39238e38a48e28e28e18a28e38a48e28e38e38a38a39239248a18a38e39248e38a28e28a39248e28e18218e18a28e28e48a38e28e39248a48a48a38e28e28e18a38a38e28e28e38a39239238a39228e48e49239218a28e28e28a38a28e4
-def states5B : List St :=
-  [binaryState allowance5 input0 input1 wire12 input0.c [input0, input2, input3, input4, input7, input8, input9, input10, input11],
-   binaryState allowance5 input0 input2 wire13 input0.c [input0, input1, input3, input4, input7, input8, input9, input10, input11],
-   binaryState allowance5 input0 input3 wire14 input0.c [input0, input1, input2, input4, input7, input8, input9, input10, input11],
-   binaryState allowance5 input0 input4 wire17 input0.c [input0, input1, input2, input3, input7, input8, input9, input10, input11],
-   binaryState allowance5 input0 input8 wire28 input8.c [input8, input1, input2, input3, input4, input7, input9, input10, input11],
-   binaryState allowance5 input0 input8 wire28 (input0.c + input8.c) [input0, input8, input1, input2, input3, input4, input7, input9, input10, input11],
-   binaryState allowance5 input0 input9 wire34 input0.c [input0, input1, input2, input3, input4, input7, input8, input10, input11],
-   binaryState allowance5 input0 input9 wire34 (input0.c + input9.c) [input0, input9, input1, input2, input3, input4, input7, input8, input10, input11],
-   binaryState allowance5 input0 input10 wire41 input10.c [input10, input1, input2, input3, input4, input7, input8, input9, input11],
-   binaryState allowance5 input0 input10 wire41 (input0.c + input10.c) [input0, input10, input1, input2, input3, input4, input7, input8, input9, input11],
-   binaryState allowance5 input0 input11 wire49 input0.c [input0, input1, input2, input3, input4, input7, input8, input9, input10],
-   binaryState allowance5 input1 input10 wire42 input10.c [input10, input0, input2, input3, input4, input7, input8, input9, input11],
-   binaryState allowance5 input1 input11 wire50 input11.c [input11, input0, input2, input3, input4, input7, input8, input9, input10],
-   binaryState allowance5 input2 input9 wire36 input9.c [input9, input0, input1, input3, input4, input7, input8, input10, input11],
-   binaryState allowance5 input2 input11 wire51 input11.c [input11, input0, input1, input3, input4, input7, input8, input9, input10],
-   binaryState allowance5 input3 input8 wire31 input8.c [input8, input0, input1, input2, input4, input7, input9, input10, input11],
-   binaryState allowance5 input3 input11 wire52 input11.c [input11, input0, input1, input2, input4, input7, input8, input9, input10],
-   binaryState allowance5 input4 input11 wire53 input11.c [input11, input0, input1, input2, input3, input7, input8, input9, input10],
-   binaryState allowance5 input7 input8 wire33 input8.c [input8, input0, input1, input2, input3, input4, input9, input10, input11],
-   binaryState allowance5 input7 input9 wire39 input9.c [input9, input0, input1, input2, input3, input4, input8, input10, input11],
-   binaryState allowance5 input7 input10 wire45 input10.c [input10, input0, input1, input2, input3, input4, input8, input9, input11],
-   binaryState allowance5 input7 input11 wire54 input11.c [input11, input0, input1, input2, input3, input4, input8, input9, input10],
-   binaryState allowance5 input8 input9 wire40 input8.c [input8, input0, input1, input2, input3, input4, input7, input10, input11],
-   binaryState allowance5 input8 input9 wire40 input9.c [input9, input0, input1, input2, input3, input4, input7, input10, input11],
-   binaryState allowance5 input8 input9 wire40 (input8.c + input9.c) [input8, input9, input0, input1, input2, input3, input4, input7, input10, input11],
-   binaryState allowance5 input8 input10 wire46 input8.c [input8, input0, input1, input2, input3, input4, input7, input9, input11],
-   binaryState allowance5 input8 input10 wire46 input10.c [input10, input0, input1, input2, input3, input4, input7, input9, input11],
-   binaryState allowance5 input8 input10 wire46 (input8.c + input10.c) [input8, input10, input0, input1, input2, input3, input4, input7, input9, input11],
-   binaryState allowance5 input8 input11 wire55 input8.c [input8, input0, input1, input2, input3, input4, input7, input9, input10],
-   binaryState allowance5 input8 input11 wire55 input11.c [input11, input0, input1, input2, input3, input4, input7, input9, input10],
-   binaryState allowance5 input8 input11 wire55 (input8.c + input11.c) [input8, input11, input0, input1, input2, input3, input4, input7, input9, input10],
-   binaryState allowance5 input9 input10 wire47 input9.c [input9, input0, input1, input2, input3, input4, input7, input8, input11],
-   binaryState allowance5 input9 input10 wire47 input10.c [input10, input0, input1, input2, input3, input4, input7, input8, input11],
-   binaryState allowance5 input9 input10 wire47 (input9.c + input10.c) [input9, input10, input0, input1, input2, input3, input4, input7, input8, input11],
-   binaryState allowance5 input9 input11 wire56 input9.c [input9, input0, input1, input2, input3, input4, input7, input8, input10],
-   binaryState allowance5 input9 input11 wire56 input11.c [input11, input0, input1, input2, input3, input4, input7, input8, input10],
-   binaryState allowance5 input9 input11 wire56 (input9.c + input11.c) [input9, input11, input0, input1, input2, input3, input4, input7, input8, input10],
-   binaryState allowance5 input10 input11 wire58 input10.c [input10, input0, input1, input2, input3, input4, input7, input8, input9],
-   binaryState allowance5 input10 input11 wire58 input11.c [input11, input0, input1, input2, input3, input4, input7, input8, input9],
-   binaryState allowance5 input10 input11 wire58 (input10.c + input11.c) [input10, input11, input0, input1, input2, input3, input4, input7, input8, input9]]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma enumerate5B : (((litGeo.drop 5).take 1).flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)) = states5B := by decide +kernel
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma checked5B : (((litGeo.drop 5).take 1).flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)).all (rejectGeo 12 1) = true := by
-  rw [enumerate5B]
-  exact all_of_pieces states5B (rejectGeo 12 1) [2, 2, 1, 3, 1, 3, 1, 1, 1, 1, 2, 1, 1, 1, 3, 5, 6, 5] ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-def states5U : List St :=
-  [unaryState allowance5 input0 wire64 0 [input1, input2, input3, input4, input7, input8, input9, input10, input11],
-   unaryState allowance5 input8 wire60 0 [input0, input1, input2, input3, input4, input7, input9, input10, input11],
-   unaryState allowance5 input9 wire59 0 [input0, input1, input2, input3, input4, input7, input8, input10, input11],
-   unaryState allowance5 input10 wire57 0 [input0, input1, input2, input3, input4, input7, input8, input9, input11],
-   unaryState allowance5 input11 wire48 0 [input0, input1, input2, input3, input4, input7, input8, input9, input10]]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma enumerate5U : (((litGeo.drop 5).take 1).flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)) = states5U := by decide +kernel
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma checked5U : (((litGeo.drop 5).take 1).flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)).all (rejectGeo 12 0) = true := by
-  rw [enumerate5U]
-  exact all_of_pieces states5U (rejectGeo 12 0) [5] ⟨by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-lemma checkedRoot5 : ((litGeo.drop 5).take 1).all (rejectGeo 13 1) = true :=
-  expand_refute 68719476735 1567445865 67152030870 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 10 1 ((litGeo.drop 5).take 1) (by decide +kernel) checked5B checked5U
-
-def allowance6 : ℕ := 0x8618628618218628a28a18218a18a18a28e38e38e08628a18a38e38e28e38e38e49239239249249249249248208a18628618218628e28a28638a18a18a08618a28638a18a28a28628628e28e38608628a28e38a28618a18628e38a18a18218e18a28e28e48a38e28e39248a48a48a38e28e28e18a38a38e28e28e38a39239238a39228e48e49239218a28e28e28a38a28e4
-def states6B : List St :=
-  [binaryState allowance6 input0 input1 wire12 input0.c [input0, input2, input3, input5, input7, input8, input9, input10, input11],
-   binaryState allowance6 input0 input2 wire13 input0.c [input0, input1, input3, input5, input7, input8, input9, input10, input11],
-   binaryState allowance6 input0 input3 wire14 input0.c [input0, input1, input2, input5, input7, input8, input9, input10, input11],
-   binaryState allowance6 input0 input5 wire61 input0.c [input0, input1, input2, input3, input7, input8, input9, input10, input11],
-   binaryState allowance6 input0 input8 wire28 (input0.c + input8.c) [input0, input8, input1, input2, input3, input5, input7, input9, input10, input11],
-   binaryState allowance6 input0 input9 wire34 0 [input1, input2, input3, input5, input7, input8, input10, input11],
-   binaryState allowance6 input0 input9 wire34 input0.c [input0, input1, input2, input3, input5, input7, input8, input10, input11],
-   binaryState allowance6 input0 input11 wire49 input0.c [input0, input1, input2, input3, input5, input7, input8, input9, input10],
-   binaryState allowance6 input1 input8 wire29 0 [input0, input2, input3, input5, input7, input9, input10, input11],
-   binaryState allowance6 input1 input8 wire29 input8.c [input8, input0, input2, input3, input5, input7, input9, input10, input11],
-   binaryState allowance6 input1 input9 wire35 0 [input0, input2, input3, input5, input7, input8, input10, input11],
-   binaryState allowance6 input1 input11 wire50 input11.c [input11, input0, input2, input3, input5, input7, input8, input9, input10],
-   binaryState allowance6 input2 input8 wire30 0 [input0, input1, input3, input5, input7, input9, input10, input11],
-   binaryState allowance6 input2 input8 wire30 input8.c [input8, input0, input1, input3, input5, input7, input9, input10, input11],
-   binaryState allowance6 input2 input10 wire43 0 [input0, input1, input3, input5, input7, input8, input9, input11],
-   binaryState allowance6 input2 input10 wire43 input10.c [input10, input0, input1, input3, input5, input7, input8, input9, input11],
-   binaryState allowance6 input2 input11 wire51 input11.c [input11, input0, input1, input3, input5, input7, input8, input9, input10],
-   binaryState allowance6 input3 input9 wire37 0 [input0, input1, input2, input5, input7, input8, input10, input11],
-   binaryState allowance6 input3 input10 wire44 0 [input0, input1, input2, input5, input7, input8, input9, input11],
-   binaryState allowance6 input3 input10 wire44 input10.c [input10, input0, input1, input2, input5, input7, input8, input9, input11],
-   binaryState allowance6 input3 input11 wire52 input11.c [input11, input0, input1, input2, input5, input7, input8, input9, input10],
-   binaryState allowance6 input5 input11 wire62 input11.c [input11, input0, input1, input2, input3, input7, input8, input9, input10],
-   binaryState allowance6 input7 input8 wire33 input8.c [input8, input0, input1, input2, input3, input5, input9, input10, input11],
-   binaryState allowance6 input7 input10 wire45 input10.c [input10, input0, input1, input2, input3, input5, input8, input9, input11],
-   binaryState allowance6 input7 input11 wire54 input11.c [input11, input0, input1, input2, input3, input5, input8, input9, input10],
-   binaryState allowance6 input8 input9 wire40 input8.c [input8, input0, input1, input2, input3, input5, input7, input10, input11],
-   binaryState allowance6 input8 input10 wire46 input8.c [input8, input0, input1, input2, input3, input5, input7, input9, input11],
-   binaryState allowance6 input8 input10 wire46 input10.c [input10, input0, input1, input2, input3, input5, input7, input9, input11],
-   binaryState allowance6 input8 input10 wire46 (input8.c + input10.c) [input8, input10, input0, input1, input2, input3, input5, input7, input9, input11],
-   binaryState allowance6 input8 input11 wire55 input8.c [input8, input0, input1, input2, input3, input5, input7, input9, input10],
-   binaryState allowance6 input8 input11 wire55 input11.c [input11, input0, input1, input2, input3, input5, input7, input9, input10],
-   binaryState allowance6 input8 input11 wire55 (input8.c + input11.c) [input8, input11, input0, input1, input2, input3, input5, input7, input9, input10],
-   binaryState allowance6 input9 input10 wire47 input10.c [input10, input0, input1, input2, input3, input5, input7, input8, input11],
-   binaryState allowance6 input9 input11 wire56 input11.c [input11, input0, input1, input2, input3, input5, input7, input8, input10],
-   binaryState allowance6 input10 input11 wire58 input10.c [input10, input0, input1, input2, input3, input5, input7, input8, input9],
-   binaryState allowance6 input10 input11 wire58 input11.c [input11, input0, input1, input2, input3, input5, input7, input8, input9]]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma enumerate6B : (((litGeo.drop 6).take 1).flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)) = states6B := by decide +kernel
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma checked6B : (((litGeo.drop 6).take 1).flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)).all (rejectGeo 12 1) = true := by
-  rw [enumerate6B]
-  exact all_of_pieces states6B (rejectGeo 12 1) [1, 1, 2, 1, 1, 2, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 3, 1, 2, 1, 7, 3] ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-def states6U : List St :=
-  [unaryState allowance6 input0 wire64 0 [input1, input2, input3, input5, input7, input8, input9, input10, input11],
-   unaryState allowance6 input8 wire60 0 [input0, input1, input2, input3, input5, input7, input9, input10, input11],
-   unaryState allowance6 input10 wire57 0 [input0, input1, input2, input3, input5, input7, input8, input9, input11],
-   unaryState allowance6 input11 wire48 0 [input0, input1, input2, input3, input5, input7, input8, input9, input10]]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma enumerate6U : (((litGeo.drop 6).take 1).flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)) = states6U := by decide +kernel
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma checked6U : (((litGeo.drop 6).take 1).flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)).all (rejectGeo 12 0) = true := by
-  rw [enumerate6U]
-  exact all_of_pieces states6U (rejectGeo 12 0) [4] ⟨by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-lemma checkedRoot6 : ((litGeo.drop 6).take 1).all (rejectGeo 13 1) = true :=
-  expand_refute 68719476735 1567445865 67152030870 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 10 1 ((litGeo.drop 6).take 1) (by decide +kernel) checked6B checked6U
-
-def allowance7 : ℕ := 0x8208618208208218618608208618618618a28a28a08218618628a28608618618628a18a18a28a28a28a28a28208a18628618618628e28a28a38a28a18a18628a28a38a28a28a28a28a28e38e38618628a28e38a28a28a28a28e38a28a08208a18628a18a38a28a28a28e38a38a38a28a28a28a18628a28a28a28a28a28e38e28a28e28a38e38e38e18628a28a28a28a28a3
-def states7B : List St :=
-  [binaryState allowance7 input0 input6 wire19 0 [input1, input2, input3, input4, input7, input8, input9, input10, input11],
-   binaryState allowance7 input0 input7 wire24 0 [input1, input2, input3, input4, input6, input8, input9, input10, input11],
-   binaryState allowance7 input0 input8 wire28 0 [input1, input2, input3, input4, input6, input7, input9, input10, input11],
-   binaryState allowance7 input0 input8 wire28 input8.c [input8, input1, input2, input3, input4, input6, input7, input9, input10, input11],
-   binaryState allowance7 input0 input10 wire41 0 [input1, input2, input3, input4, input6, input7, input8, input9, input11],
-   binaryState allowance7 input1 input6 wire20 0 [input0, input2, input3, input4, input7, input8, input9, input10, input11],
-   binaryState allowance7 input1 input7 wire25 0 [input0, input2, input3, input4, input6, input8, input9, input10, input11],
-   binaryState allowance7 input1 input10 wire42 0 [input0, input2, input3, input4, input6, input7, input8, input9, input11],
-   binaryState allowance7 input1 input11 wire50 0 [input0, input2, input3, input4, input6, input7, input8, input9, input10],
-   binaryState allowance7 input2 input6 wire21 0 [input0, input1, input3, input4, input7, input8, input9, input10, input11],
-   binaryState allowance7 input2 input7 wire26 0 [input0, input1, input3, input4, input6, input8, input9, input10, input11],
-   binaryState allowance7 input2 input9 wire36 0 [input0, input1, input3, input4, input6, input7, input8, input10, input11],
-   binaryState allowance7 input2 input9 wire36 input9.c [input9, input0, input1, input3, input4, input6, input7, input8, input10, input11],
-   binaryState allowance7 input2 input11 wire51 0 [input0, input1, input3, input4, input6, input7, input8, input9, input10],
-   binaryState allowance7 input3 input6 wire22 0 [input0, input1, input2, input4, input7, input8, input9, input10, input11],
-   binaryState allowance7 input3 input8 wire31 0 [input0, input1, input2, input4, input6, input7, input9, input10, input11],
-   binaryState allowance7 input3 input8 wire31 input8.c [input8, input0, input1, input2, input4, input6, input7, input9, input10, input11],
-   binaryState allowance7 input3 input11 wire52 0 [input0, input1, input2, input4, input6, input7, input8, input9, input10],
-   binaryState allowance7 input4 input6 wire23 0 [input0, input1, input2, input3, input7, input8, input9, input10, input11],
-   binaryState allowance7 input4 input7 wire27 0 [input0, input1, input2, input3, input6, input8, input9, input10, input11],
-   binaryState allowance7 input4 input11 wire53 0 [input0, input1, input2, input3, input6, input7, input8, input9, input10],
-   binaryState allowance7 input6 input8 wire32 input8.c [input8, input0, input1, input2, input3, input4, input7, input9, input10, input11],
-   binaryState allowance7 input6 input9 wire38 input9.c [input9, input0, input1, input2, input3, input4, input7, input8, input10, input11],
-   binaryState allowance7 input7 input8 wire33 input8.c [input8, input0, input1, input2, input3, input4, input6, input9, input10, input11],
-   binaryState allowance7 input7 input9 wire39 input9.c [input9, input0, input1, input2, input3, input4, input6, input8, input10, input11],
-   binaryState allowance7 input8 input9 wire40 input8.c [input8, input0, input1, input2, input3, input4, input6, input7, input10, input11],
-   binaryState allowance7 input8 input9 wire40 input9.c [input9, input0, input1, input2, input3, input4, input6, input7, input10, input11],
-   binaryState allowance7 input8 input9 wire40 (input8.c + input9.c) [input8, input9, input0, input1, input2, input3, input4, input6, input7, input10, input11],
-   binaryState allowance7 input8 input10 wire46 input8.c [input8, input0, input1, input2, input3, input4, input6, input7, input9, input11],
-   binaryState allowance7 input8 input11 wire55 input8.c [input8, input0, input1, input2, input3, input4, input6, input7, input9, input10],
-   binaryState allowance7 input9 input10 wire47 input9.c [input9, input0, input1, input2, input3, input4, input6, input7, input8, input11],
-   binaryState allowance7 input9 input11 wire56 input9.c [input9, input0, input1, input2, input3, input4, input6, input7, input8, input10]]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma enumerate7B : (((litGeo.drop 7).take 1).flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)) = states7B := by decide +kernel
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma checked7B : (((litGeo.drop 7).take 1).flatMap (kidsLB 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)).all (rejectGeo 12 1) = true := by
-  rw [enumerate7B]
-  exact all_of_pieces states7B (rejectGeo 12 1) [1, 1, 1, 1, 1, 1, 1, 3, 1, 1, 1, 2, 1, 2, 1, 1, 2, 2, 1, 7] ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-def states7U : List St :=
-  [unaryState allowance7 input8 wire60 0 [input0, input1, input2, input3, input4, input6, input7, input9, input10, input11],
-   unaryState allowance7 input9 wire59 0 [input0, input1, input2, input3, input4, input6, input7, input8, input10, input11]]
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma enumerate7U : (((litGeo.drop 7).take 1).flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)) = states7U := by decide +kernel
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 0 in
-lemma checked7U : (((litGeo.drop 7).take 1).flatMap (kidsLU 68719476735 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 12)).all (rejectGeo 12 0) = true := by
-  rw [enumerate7U]
-  exact all_of_pieces states7U (rejectGeo 12 0) [2] ⟨by decide +kernel, by simp only [PieceProofs] <;> decide +kernel⟩
-lemma checkedRoot7 : ((litGeo.drop 7).take 1).all (rejectGeo 13 1) = true :=
-  expand_refute 68719476735 1567445865 67152030870 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff restrictionGuard 10 1 ((litGeo.drop 7).take 1) (by decide +kernel) checked7B checked7U
-
-end RootRestrictions
+theorem checkedStartingRoot {k mask m v opposite pm gd bu : ℕ} {raw : List ℕ} {ws : List W} {lanes : List (ℕ × ℕ)}
+    (same : ((initialWireSet mask).ws.map W.tt).toFinset = (ws.map W.tt).toFinset)
+    (settings : checkInputs raw CELL_FULL TARGET_FULL (CELL_FULL ^^^ TARGET_FULL) pm gd bu k lanes ws = true)
+    (bounds : ∀ q ∈ lanes, localRefute raw q.1 (q.2 - 1) 1)
+    (comparisons : fullComparisons = pm) (guard : packedGuard lanes.length = gd)
+    (areaEq : m = CELL_FULL) (valueEq : v = TARGET_FULL) (oppEq : opposite = CELL_FULL ^^^ TARGET_FULL)
+    (excluded : ([⟨0, bu - sumC ws, ws⟩] : List St).all
+      (fun s => !(noptF m v opposite pm gd k 1 s.ls s.pz s.ws)) = true) :
+    RootImpossible k mask := by
+  subst m
+  subst v
+  subst opposite
+  apply transferStartingSet (wires := ws) rfl same
+  apply checkStartingSet settings bounds
+  intro _
+  apply dismissSearch hTARGET_proper.1 hTARGET_proper.2.1 comparisons guard
+  have missing := List.all_eq_true.mp excluded _ List.mem_cons_self
+  simpa only [Bool.decide_eq_true] using missing
 
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 0 in
-lemma main_refute : SubRefute CELL_FULL 13 1 := by
-  apply prove_submat inputGeo_valid geoLanes0
-  change rootsGeo.all (rejectGeo 13 1) = true
-  rw [rootsGeo_eq]
-  exact all_of_pieces litGeo (rejectGeo 13 1) [1, 1, 1, 1, 1, 1, 1, 1] ⟨RootRestrictions.checkedRoot0, RootRestrictions.checkedRoot1, RootRestrictions.checkedRoot2, RootRestrictions.checkedRoot3, RootRestrictions.checkedRoot4, RootRestrictions.checkedRoot5, RootRestrictions.checkedRoot6, RootRestrictions.checkedRoot7, by simp only [PieceProofs] <;> decide +kernel⟩
+lemma closedRoot4063 : RootImpossible 13 4063 := by
+  apply checkedStartingRoot (raw := Area4063.available) (ws := Area4063.words) (lanes := Area4063.cuts)
+    (m := 68719476735) (v := 1567445865) (opposite := 67152030870) (pm := 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff) (gd := 0x20820820820820820820820820820820820820820820820820820) (bu := 0x238e38e39659659659a69a59a69659669a69a69a69a69a69a69a6)
+  · decide +kernel
+  · decide +kernel
+  · exact lowerBounds_valid Area4063.lower
+  · exact compareBits_correct
+  · decide +kernel
+  · rfl
+  · rfl
+  · decide +kernel
+  · exact Area4063.rejected
+end PEqualNP.Outside.V_meta_124683__k14.Foudress
 
-theorem refute_core (C : Circuit) (hF : ∀ g ∈ C.gates, okGateN g) (hs : C.size ≤ 13) (oneNot : uCount C.gates ≤ 1)
-    (hrep : PEqualNP.Represents.Represents (fun (u : Fin 6) (v : Fin 6) => (1567445865 : ℕ).testBit (6 * u.val + v.val)) C) : False := by
-  have hinv : ∀ i, inAvailM CELL_FULL (avM CELL_FULL) (beh X_FULL i) := by
-    intro i; by_cases h : i < 12
-    · have hm := List.all_eq_true.mp hINP_cov i (List.mem_range.mpr h)
-      simp only [Bool.or_eq_true, Nat.beq_eq, List.contains_iff_mem] at hm
-      rcases hm with (h0 | h1) | hmem
-      · exact Or.inl h0
-      · exact Or.inr (Or.inl h1)
-      · by_cases hx0 : beh X_FULL i = 0
-        · exact Or.inl hx0
-        · by_cases hx1 : beh X_FULL i = CELL_FULL
-          · exact Or.inr (Or.inl hx1)
-          · obtain ⟨u, hu, heq⟩ := List.mem_map.mp hmem
-            exact Or.inr (Or.inr (Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr (List.mem_map.mpr ⟨u, hu, heq⟩), hx0, hx1⟩))
-    · exact Or.inl (beh_beyond hX_wlen (Nat.le_of_not_lt h))
-  have hfin : beh (stepAll C.gates X_FULL) C.output = TARGET_FULL := by
-    rw [← hGOAL_eq, beh, stepAll_eq, List.map_map]
-    congr 1; unfold X_FULL; rw [List.map_map]
-    apply List.map_congr_left; intro p _; exact hrep p.1 p.2
-  have hb := build_mono_u (build_mono (to_buildM C.gates hF hTARGET_proper.1 hTARGET_proper.2.1 12 X_FULL (avM CELL_FULL) hX_wlen hX_len hinv C.output hfin) hs) oneNot
-  rw [← hTARGET_proper.2.2] at hb
-  exact main_refute hb
+namespace PEqualNP.Outside.V_meta_124683__k14.Foudress
+def originalMasks : List ℕ := [2015, 2031, 2039, 2043, 2045, 2046, 2047, 3039, 3055, 3063, 3067, 3069, 3070, 3071, 3551, 3567, 3575, 3579, 3581, 3582, 3583, 3807, 3823, 3831, 3835, 3837, 3838, 3839, 3935, 3951, 3959, 3963, 3965, 3966, 3967, 3999, 4015, 4023, 4027, 4029, 4030, 4031, 4063, 4079, 4087, 4091, 4093, 4094, 4095]
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma enumerateStarts : fullRoots 13 = originalMasks.map initialWireSet := by
+  unfold fullRoots initialStates
+  rw [baseWords_correct, compareBits_correct]
+  decide +kernel
 
-end CircP
+def discharged : List ℕ → Prop
+  | [] => True
+  | r :: rs => RootImpossible 13 r ∧ discharged rs
+
+theorem discharged_members {rs : List ℕ} (checked : discharged rs) : ∀ r ∈ rs, RootImpossible 13 r := by
+  induction rs with
+  | nil => exact ball_nil
+  | cons r rs ih => exact ball_cons (a := r) (P := RootImpossible 13) checked.1 (ih checked.2)
+
+lemma allStarts : discharged originalMasks := ⟨
+    closedRoot2015, closedRoot2031, closedRoot2039, closedRoot2043, closedRoot2045,
+    closedRoot2046, closedRoot2047, closedRoot3039, closedRoot3055, closedRoot3063,
+    closedRoot3067, closedRoot3069, closedRoot3070, closedRoot3071, closedRoot3551,
+    closedRoot3567, closedRoot3575, closedRoot3579, closedRoot3581, closedRoot3582,
+    closedRoot3583, closedRoot3807, closedRoot3823, closedRoot3831, closedRoot3835,
+    closedRoot3837, closedRoot3838, closedRoot3839, closedRoot3935, closedRoot3951,
+    closedRoot3959, closedRoot3963, closedRoot3965, closedRoot3966, closedRoot3967,
+    closedRoot3999, closedRoot4015, closedRoot4023, closedRoot4027, closedRoot4029,
+    closedRoot4030, closedRoot4031, closedRoot4063, closedRoot4079, closedRoot4087,
+    closedRoot4091, closedRoot4093, closedRoot4094, closedRoot4095, True.intro⟩
+
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+lemma noThirteen : localRefute INP_ALL CELL_FULL 13 1 := by
+  apply exclude_full_roots (by decide +kernel)
+  rw [enumerateStarts]
+  intro state member
+  obtain ⟨r, hr, rfl⟩ := List.mem_map.mp member
+  exact discharged_members allStarts r hr
 end PEqualNP.Outside.V_meta_124683__k14.Foudress
 
 namespace PEqualNP.Outside.V_meta_124683__k14.Wit
@@ -7946,13 +8649,4 @@ theorem PEqualNP.Outside.V_meta_124683__k14 : ((∃ C : PEqualNP.CircuitLowerBou
   14 ≤ C.size)) := by
   refine ⟨⟨wit, legal, earlier, by decide +kernel, by decide, by decide +kernel⟩, ?_⟩
   intro C hf _ hnot hr
-  have oneNot : PEqualNP.Outside.V_meta_124683__k14.Foudress.uCount C.gates ≤ 1 := by
-    refine le_trans (le_of_eq ?_) hnot
-    unfold PEqualNP.Outside.V_meta_124683__k14.Foudress.uCount PEqualNP.NotBracket.notCount
-    congr 1
-    apply List.filter_congr
-    intro g _
-    cases g.op <;> simp [PEqualNP.Outside.V_meta_124683__k14.Foudress.isNotOp]
-  by_contra hlt
-  exact PEqualNP.Outside.V_meta_124683__k14.Foudress.refute_core C
-    (fun g hg => ⟨(hf g hg).1, (hf g hg).2⟩) (by omega) oneNot hr
+  exact PEqualNP.Outside.V_meta_124683__k14.Foudress.lower_of_refute PEqualNP.Outside.V_meta_124683__k14.Foudress.noThirteen C hf hnot hr
