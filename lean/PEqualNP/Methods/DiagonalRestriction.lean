@@ -368,3 +368,260 @@ theorem twoCopy_cut_needs_six_bits (K : Type*) [Field K] {h : ℕ}
 end Table1567445865
 
 end PEqualNP.DiagonalRestriction
+
+/-!
+## Flattening rank for an arbitrary finite table
+
+The following results compute how the two-site flattening rank changes under
+independent copies. They also give the smallest alphabet of a linear cut. The
+second six-by-six table comes from desk unit `L-meta-125265`.
+-/
+
+namespace PEqualNP.DiagonalRestriction
+
+/-- The entry for independent copies is the product of the corresponding entries. -/
+def matrixTensorPower {K α β : Type*} [CommMonoid K] (A : Matrix α β K) (t : ℕ) :
+    Matrix (Fin t → α) (Fin t → β) K := fun x y => ∏ s, A (x s) (y s)
+
+theorem matrixTensorPower_mul {K α β γ : Type*} [CommSemiring K] [Fintype β]
+    (A : Matrix α β K) (B : Matrix β γ K) (t : ℕ) :
+    matrixTensorPower (A * B) t = matrixTensorPower A t * matrixTensorPower B t := by
+  classical
+  ext x y
+  change (∏ s, ∑ j, A (x s) j * B j (y s)) =
+    ∑ z : Fin t → β, (∏ s, A (x s) (z s)) * (∏ s, B (z s) (y s))
+  simp_rw [← Finset.prod_mul_distrib]
+  exact Fintype.prod_sum (fun s j => A (x s) j * B j (y s))
+
+theorem matrixTensorPower_one {K α : Type*} [CommSemiring K] [DecidableEq α] (t : ℕ) :
+    matrixTensorPower (1 : Matrix α α K) t = 1 := by
+  ext x y
+  simp only [matrixTensorPower, Matrix.one_apply, Fintype.prod_boole, funext_iff]
+  split_ifs <;> rfl
+
+private theorem split_rank_factorization {K α β : Type*} [Field K] [Fintype α] [Fintype β]
+    (A : Matrix α β K) :
+    ∃ (L : Matrix α (Fin A.rank) K) (R : Matrix (Fin A.rank) β K)
+      (leftInv : Matrix (Fin A.rank) α K) (rightInv : Matrix β (Fin A.rank) K),
+      A = L * R ∧ leftInv * L = 1 ∧ R * rightInv = 1 := by
+  classical
+  let f := A.mulVecLin
+  let e : LinearMap.range f ≃ₗ[K] (Fin A.rank → K) := (Module.finBasis K (LinearMap.range f)).equivFun
+  let l : (Fin A.rank → K) →ₗ[K] (α → K) := (LinearMap.range f).subtype.comp e.symm.toLinearMap
+  let r : (β → K) →ₗ[K] (Fin A.rank → K) := e.toLinearMap.comp f.rangeRestrict
+  have hl : Function.Injective l := Subtype.val_injective.comp e.symm.injective
+  have hr : Function.Surjective r := e.surjective.comp f.surjective_rangeRestrict
+  obtain ⟨li, hli⟩ := l.exists_leftInverse_of_injective (LinearMap.ker_eq_bot.mpr hl)
+  obtain ⟨ri, hri⟩ := r.exists_rightInverse_of_surjective (LinearMap.range_eq_top.mpr hr)
+  have hcomp : l.comp r = f := by
+    apply LinearMap.ext
+    intro x
+    change (↑(e.symm (e (f.rangeRestrict x))) : α → K) = f x
+    rw [e.symm_apply_apply]
+    rfl
+  refine ⟨LinearMap.toMatrix' l, LinearMap.toMatrix' r, LinearMap.toMatrix' li,
+    LinearMap.toMatrix' ri, ?_, ?_, ?_⟩
+  · rw [← LinearMap.toMatrix'_comp, hcomp]
+    change A = LinearMap.toMatrix' (Matrix.toLin' A)
+    simp
+  · rw [← LinearMap.toMatrix'_comp, hli, LinearMap.toMatrix'_id]
+  · rw [← LinearMap.toMatrix'_comp, hri, LinearMap.toMatrix'_id]
+
+/-- Flattening rank is multiplicative under independent copies, for every finite
+rectangular matrix over any field. The empty power has rank one. -/
+theorem matrixTensorPower_rank {K α β : Type*} [Field K] [Fintype α] [Fintype β]
+    (A : Matrix α β K) (t : ℕ) : (matrixTensorPower A t).rank = A.rank ^ t := by
+  classical
+  obtain ⟨L, R, Li, Ri, factors, linv, rinv⟩ := split_rank_factorization A
+  have ht : matrixTensorPower A t = matrixTensorPower L t * matrixTensorPower R t :=
+    (congrArg (fun B => matrixTensorPower B t) factors).trans (matrixTensorPower_mul L R t)
+  have hi : matrixTensorPower Li t * matrixTensorPower A t * matrixTensorPower Ri t = 1 := by
+    rw [ht, ← Matrix.mul_assoc, ← matrixTensorPower_mul, linv, matrixTensorPower_one,
+      Matrix.one_mul, ← matrixTensorPower_mul, rinv, matrixTensorPower_one]
+  apply Nat.le_antisymm
+  · calc
+      (matrixTensorPower A t).rank = _ := congrArg Matrix.rank ht
+      _ ≤ (matrixTensorPower L t).rank := Matrix.rank_mul_le_left _ _
+      _ ≤ A.rank ^ t := by simpa using Matrix.rank_le_card_width (matrixTensorPower L t)
+  · calc
+      A.rank ^ t = (1 : Matrix (Fin t → Fin A.rank) (Fin t → Fin A.rank) K).rank := by simp
+      _ = _ := congrArg Matrix.rank hi.symm
+      _ ≤ (matrixTensorPower Li t * matrixTensorPower A t).rank := Matrix.rank_mul_le_left _ _
+      _ ≤ (matrixTensorPower A t).rank := Matrix.rank_mul_le_right _ _
+
+/-- The matrix of independent Boolean copies is the coefficientwise tensor power
+of the original incidence matrix. -/
+theorem tensorPowerTable_rank (K : Type*) [Field K] {α β : Type*} [Fintype α] [Fintype β]
+    (A : α → β → Bool) (t : ℕ) :
+    (incidenceMatrix K (tensorPowerTable A t)).rank = (incidenceMatrix K A).rank ^ t := by
+  classical
+  have entry : incidenceMatrix K (tensorPowerTable A t) = matrixTensorPower (incidenceMatrix K A) t := by
+    ext x y
+    simp [incidenceMatrix, matrixTensorPower, tensorPowerTable, Fintype.prod_boole]
+  rw [entry, matrixTensorPower_rank]
+
+/-- A finite matrix factors through an alphabet of size s if its two linear factors
+have s internal coordinates. -/
+def HasLinearFactorization {K α β : Type*} [Semiring K] (A : Matrix α β K) (s : ℕ) : Prop :=
+  ∃ (L : Matrix α (Fin s) K) (R : Matrix (Fin s) β K), A = L * R
+
+theorem hasLinearFactorization_iff {K α β : Type*} [Field K] [Fintype α] [Fintype β]
+    (A : Matrix α β K) (s : ℕ) : HasLinearFactorization A s ↔ A.rank ≤ s := by
+  classical
+  constructor
+  · rintro ⟨L, R, rfl⟩
+    exact (Matrix.rank_mul_le_left L R).trans (by simpa using Matrix.rank_le_card_width L)
+  · intro h
+    obtain ⟨L, R, _, _, factors, _, _⟩ := split_rank_factorization A
+    let grow : Fin A.rank → Fin s := Fin.castLE h
+    let E : Matrix (Fin A.rank) (Fin s) K := fun i j => if grow i = j then 1 else 0
+    have cancel : E * E.transpose = 1 := by
+      ext i j
+      change (∑ k : Fin s, (if grow i = k then (1 : K) else 0) * (if grow j = k then 1 else 0)) =
+        if i = j then 1 else 0
+      simp [grow, eq_comm]
+    refine ⟨L * E, E.transpose * R, ?_⟩
+    calc
+      A = L * R := factors
+      _ = (L * E) * (E.transpose * R) := by rw [Matrix.mul_assoc, ← Matrix.mul_assoc E, cancel, Matrix.one_mul]
+
+/-- For an arbitrary finite table, an h-bit linear cut can implement t independent
+copies exactly when its alphabet contains at least rank(A)^t states. -/
+theorem tensorPowerTable_linearCut_iff (K : Type*) [Field K] {α β : Type*}
+    [Fintype α] [Fintype β] (A : α → β → Bool) (t h : ℕ) :
+    HasLinearFactorization (incidenceMatrix K (tensorPowerTable A t)) (2 ^ h) ↔
+      (incidenceMatrix K A).rank ^ t ≤ 2 ^ h := by
+  rw [hasLinearFactorization_iff, tensorPowerTable_rank]
+
+
+end PEqualNP.DiagonalRestriction
+
+
+namespace PEqualNP.DiagonalRestriction
+
+/-- The two-site distance-weighted log rank scales linearly with the number of copies. -/
+theorem tensorPowerTable_distance_log_rank (K X : Type*) [Field K] [PseudoMetricSpace X]
+    {α β : Type*} [Fintype α] [Fintype β] (A : α → β → Bool) (t : ℕ) (x y : X) :
+    dist x y * Real.logb 2 ((incidenceMatrix K (tensorPowerTable A t)).rank : ℝ) =
+      (t : ℝ) * (dist x y * Real.logb 2 ((incidenceMatrix K A).rank : ℝ)) := by
+  rw [tensorPowerTable_rank, Nat.cast_pow, Real.logb_pow]
+  ring
+
+/-- An exact rectangle-cover number permits overlaps between the rectangles. -/
+def HasRectangleCoverNumber {α β : Type*} (A : α → β → Bool) (q : ℕ) : Prop :=
+  (∃ (left : Fin q → Set α) (right : Fin q → Set β),
+    ∀ x y, A x y = true ↔ ∃ i, x ∈ left i ∧ y ∈ right i) ∧
+  (∀ (k : ℕ) (left : Fin k → Set α) (right : Fin k → Set β),
+    (∀ x y, A x y = true ↔ ∃ i, x ∈ left i ∧ y ∈ right i) → q ≤ k)
+
+namespace Table1955048825
+
+def table (x y : Fin 6) : Bool := (1955048825 : ℕ).testBit (6 * x.val + y.val)
+
+private def markedRow : Fin 5 → Fin 6 := ![0, 1, 2, 3, 5]
+private def markedCol : Fin 5 → Fin 6 := ![3, 2, 1, 5, 0]
+private def leftMask : Fin 5 → ℕ := ![4, 18, 43, 1, 8]
+private def rightMask : Fin 5 → ℕ := ![58, 52, 1, 56, 32]
+
+theorem tensorPower_rectangle_cover_number (t : ℕ) :
+    HasRectangleCoverNumber (tensorPowerTable table t) (5 ^ t) := by
+  constructor
+  · apply tensorPower_cover_upper table (fun i => {x : Fin 6 | (leftMask i).testBit x.val = true})
+      (fun i => {y : Fin 6 | (rightMask i).testBit y.val = true})
+    decide +kernel
+  · intro k left right cover
+    apply tensorPower_foolingSet_cover_lower_bound table markedRow markedCol _ _ t left right cover
+    all_goals decide +kernel
+
+private def minorRow : Fin 5 → Fin 6 := ![0, 2, 3, 4, 5]
+private def minorCol : Fin 5 → Fin 6 := ![0, 1, 2, 3, 5]
+private def inverseEntry : Fin 5 → Fin 5 → ℤ := ![
+  ![0, 0, 0, 0, 1], ![-1, 1, 0, 0, 1], ![0, 0, -1, 1, 1],
+  ![1, 0, -1, 0, 0], ![0, 0, 1, 0, -1]]
+
+private def reconstruction (i : Fin 5) (j : Fin 6) : Bool :=
+  if j = 4 then decide (i = 2 ∨ i = 3) else decide (minorCol i = j)
+
+/-- Five columns generate the whole table. A unimodular minor certifies their
+linear independence over every field. -/
+theorem rank_five (K : Type*) [Field K] : (incidenceMatrix K table).rank = 5 := by
+  classical
+  let M := incidenceMatrix K table
+  let L : Matrix (Fin 6) (Fin 5) K := fun i j => M i (minorCol j)
+  let R := incidenceMatrix K reconstruction
+  have entries : ∀ i j : Fin 6, (if table i j then (1 : ℤ) else 0) =
+      ∑ k : Fin 5, (if table i (minorCol k) then (1 : ℤ) else 0) *
+        (if reconstruction k j then (1 : ℤ) else 0) := by decide +kernel
+  have generates : M = L * R := by
+    ext i j
+    have h := congrArg (fun z : ℤ => (z : K)) (entries i j)
+    change (if table i j then (1 : K) else 0) =
+      ∑ k : Fin 5, (if table i (minorCol k) then (1 : K) else 0) *
+        (if reconstruction k j then (1 : K) else 0)
+    simpa [ite_mul] using h
+  let S := M.submatrix minorRow minorCol
+  let inv : Matrix (Fin 5) (Fin 5) K := fun i j => (inverseEntry i j : K)
+  have entries' : ∀ i j : Fin 5,
+      (∑ k : Fin 5, (if table (minorRow i) (minorCol k) then (1 : ℤ) else 0) * inverseEntry k j) =
+        if i = j then 1 else 0 := by decide +kernel
+  have cancels : S * inv = 1 := by
+    ext i j
+    have h := congrArg (fun z : ℤ => (z : K)) (entries' i j)
+    change (∑ k : Fin 5, (if table (minorRow i) (minorCol k) then (1 : K) else 0) *
+      (inverseEntry k j : K)) = if i = j then 1 else 0
+    simpa [ite_mul] using h
+  change M.rank = 5
+  apply Nat.le_antisymm
+  · calc
+      M.rank = (L * R).rank := congrArg Matrix.rank generates
+      _ ≤ L.rank := Matrix.rank_mul_le_left _ _
+      _ ≤ 5 := by simpa using Matrix.rank_le_card_width L
+  · calc
+      5 = (1 : Matrix (Fin 5) (Fin 5) K).rank := by simp
+      _ = (S * inv).rank := congrArg Matrix.rank cancels.symm
+      _ ≤ S.rank := Matrix.rank_mul_le_left _ _
+      _ ≤ M.rank := Matrix.rank_submatrix_le M minorRow minorCol
+
+theorem tensorPower_rank (K : Type*) [Field K] (t : ℕ) :
+    (incidenceMatrix K (tensorPowerTable table t)).rank = 5 ^ t := by
+  rw [tensorPowerTable_rank, rank_five]
+
+end Table1955048825
+
+/-- The two six-by-six desk tables have the same exact rectangle-cover number
+in every independent power and different ranks in every positive power. -/
+theorem deskTables_cover_and_rank (K : Type*) [Field K] (t : ℕ) :
+    HasRectangleCoverNumber (tensorPowerTable Table1567445865.table t) (5 ^ t) ∧
+    HasRectangleCoverNumber (tensorPowerTable Table1955048825.table t) (5 ^ t) ∧
+    (incidenceMatrix K (tensorPowerTable Table1567445865.table t)).rank = 6 ^ t ∧
+    (incidenceMatrix K (tensorPowerTable Table1955048825.table t)).rank = 5 ^ t :=
+  ⟨Table1567445865.tensorPower_rectangle_cover_number t, Table1955048825.tensorPower_rectangle_cover_number t,
+   Table1567445865.tensorPower_rank K t, Table1955048825.tensorPower_rank K t⟩
+
+/-- Two copies of the first table need exactly six binary cut bits. Two copies of
+the second need exactly five. Both cuts are arbitrary linear factorizations over K. -/
+theorem deskTables_twoCopy_linearCuts (K : Type*) [Field K] (h : ℕ) :
+    (HasLinearFactorization (incidenceMatrix K (tensorPowerTable Table1567445865.table 2)) (2 ^ h) ↔ 6 ≤ h) ∧
+    (HasLinearFactorization (incidenceMatrix K (tensorPowerTable Table1955048825.table 2)) (2 ^ h) ↔ 5 ≤ h) := by
+  rw [hasLinearFactorization_iff, hasLinearFactorization_iff,
+    Table1567445865.tensorPower_rank, Table1955048825.tensorPower_rank]
+  constructor
+  · constructor
+    · intro cap
+      by_contra small
+      have ub : (2 : ℕ) ^ h ≤ 2 ^ 5 := Nat.pow_le_pow_right (by decide) (by omega)
+      norm_num at cap ub
+      omega
+    · intro enough
+      exact (show (6 : ℕ) ^ 2 ≤ 2 ^ 6 by decide).trans (Nat.pow_le_pow_right (by decide) enough)
+  · constructor
+    · intro cap
+      by_contra small
+      have ub : (2 : ℕ) ^ h ≤ 2 ^ 4 := Nat.pow_le_pow_right (by decide) (by omega)
+      norm_num at cap ub
+      omega
+    · intro enough
+      exact (show (5 : ℕ) ^ 2 ≤ 2 ^ 5 by decide).trans (Nat.pow_le_pow_right (by decide) enough)
+
+
+end PEqualNP.DiagonalRestriction
