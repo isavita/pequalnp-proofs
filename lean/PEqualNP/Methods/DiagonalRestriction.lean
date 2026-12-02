@@ -255,4 +255,116 @@ theorem disjointness_rectangle_cover_number (n : ℕ) :
         disjointBit (rows j) (cols i) = true → i = j := by decide +kernel
     exact tensorPower_foolingSet_cover_lower_bound disjointBit rows cols marked separate n left right cover
 
+/-- Take the product of one covering rectangle per coordinate. Overlaps are allowed. -/
+theorem tensorPower_cover_upper {α β : Type*} {k : ℕ} (A : α → β → Bool)
+    (left : Fin k → Set α) (right : Fin k → Set β)
+    (cover : ∀ x y, A x y = true ↔ ∃ i, x ∈ left i ∧ y ∈ right i) (t : ℕ) :
+    ∃ (rectLeft : Fin (k ^ t) → Set (Fin t → α)) (rectRight : Fin (k ^ t) → Set (Fin t → β)),
+      ∀ x y, tensorPowerTable A t x y = true ↔ ∃ i, x ∈ rectLeft i ∧ y ∈ rectRight i := by
+  classical
+  let labels : (Fin t → Fin k) ≃ Fin (k ^ t) := Fintype.equivFinOfCardEq (by simp)
+  refine ⟨fun i => {x | ∀ s, x s ∈ left (labels.symm i s)},
+    fun i => {y | ∀ s, y s ∈ right (labels.symm i s)}, ?_⟩
+  intro x y
+  change decide (∀ s, A (x s) (y s) = true) = true ↔
+    ∃ i, (∀ s, x s ∈ left (labels.symm i s)) ∧ (∀ s, y s ∈ right (labels.symm i s))
+  rw [decide_eq_true_eq]
+  constructor
+  · intro h
+    choose label hx hy using fun s => (cover (x s) (y s)).mp (h s)
+    exact ⟨labels label, by simpa using hx, by simpa using hy⟩
+  · rintro ⟨i, hx, hy⟩ s
+    exact (cover _ _).mpr ⟨_, hx s, hy s⟩
+
+/-- A right inverse for the incidence matrix tensors to a right inverse for any number
+of independent copies. The rank of each power is its full dimension. -/
+theorem tensorPower_rank_of_rightInverse (K : Type*) [Field K] {α : Type*} [Fintype α]
+    [DecidableEq α] (A : α → α → Bool) (inverse : Matrix α α K)
+    (cancels : incidenceMatrix K A * inverse = 1) (t : ℕ) :
+    (incidenceMatrix K (tensorPowerTable A t)).rank = (Fintype.card α) ^ t := by
+  classical
+  let M := incidenceMatrix K (tensorPowerTable A t)
+  let N : Matrix (Fin t → α) (Fin t → α) K := fun x y => ∏ s, inverse (x s) (y s)
+  have entry (x y : Fin t → α) : M x y = ∏ s, incidenceMatrix K A (x s) (y s) := by
+    simp [M, incidenceMatrix, tensorPowerTable, Fintype.prod_boole]
+  have concat : M * N = 1 := by
+    ext x y
+    change (∑ z, M x z * ∏ s, inverse (z s) (y s)) = _
+    simp_rw [entry, ← Finset.prod_mul_distrib]
+    rw [← Fintype.prod_sum (fun (s : Fin t) (j : α) => incidenceMatrix K A (x s) j * inverse j (y s))]
+    have base (s : Fin t) :
+        (∑ j, incidenceMatrix K A (x s) j * inverse j (y s)) = if x s = y s then 1 else 0 := by
+      simpa only [Matrix.mul_apply, Matrix.one_apply] using congrFun (congrFun cancels (x s)) (y s)
+    simp only [base, Fintype.prod_boole, Matrix.one_apply, funext_iff]
+    split_ifs <;> rfl
+  change M.rank = _
+  apply Nat.le_antisymm
+  · simpa using Matrix.rank_le_card_width M
+  · have lower := Matrix.rank_mul_le_left M N
+    simpa [concat] using lower
+
+namespace Table1567445865
+
+private def markedRow : Fin 5 → Fin 6 := ![0, 1, 2, 3, 5]
+private def markedCol : Fin 5 → Fin 6 := ![3, 2, 4, 1, 0]
+private def leftMask : Fin 5 → ℕ := ![1, 8, 18, 20, 63]
+private def rightMask : Fin 5 → ℕ := ![41, 27, 13, 21, 1]
+
+/-- Five rectangles cover the table, and five pairwise conflicting cells prove optimality.
+Both certificates tensor, so the overlapping rectangle-cover number is exactly `5 ^ t`. -/
+theorem tensorPower_rectangle_cover_number (t : ℕ) :
+    (∃ left right : Fin (5 ^ t) → Set (Fin t → Fin 6),
+      ∀ x y, tensorPowerTable table t x y = true ↔ ∃ i, x ∈ left i ∧ y ∈ right i) ∧
+    (∀ (k : ℕ) (left right : Fin k → Set (Fin t → Fin 6)),
+      (∀ x y, tensorPowerTable table t x y = true ↔ ∃ i, x ∈ left i ∧ y ∈ right i) →
+      5 ^ t ≤ k) := by
+  constructor
+  · apply tensorPower_cover_upper table (fun i => {x : Fin 6 | (leftMask i).testBit x.val = true})
+      (fun i => {y : Fin 6 | (rightMask i).testBit y.val = true})
+    decide +kernel
+  · intro k left right cover
+    apply tensorPower_foolingSet_cover_lower_bound table markedRow markedCol _ _ t left right cover
+    all_goals decide +kernel
+
+private def inverseEntry : Fin 6 → Fin 6 → ℤ := ![
+  ![0, 0, 0, 0, 0, 1], ![0, 1, 1, 1, -2, -1], ![0, 1, 1, 0, -1, -1],
+  ![0, 0, -1, 0, 1, 0], ![0, -1, 0, 0, 1, 0], ![1, 0, 1, 0, -1, -1]]
+
+/-- The integer incidence matrix has an integer right inverse, so it keeps full rank
+over every field, including fields of positive characteristic, for all powers. -/
+theorem tensorPower_rank (K : Type*) [Field K] (t : ℕ) :
+    (incidenceMatrix K (tensorPowerTable table t)).rank = 6 ^ t := by
+  have certificate : ∀ i j : Fin 6,
+      (∑ k, (if table i k then (1 : ℤ) else 0) * inverseEntry k j) =
+        if i = j then 1 else 0 := by decide +kernel
+  let inverse : Matrix (Fin 6) (Fin 6) K := fun i j => (inverseEntry i j : K)
+  have cancels : incidenceMatrix K table * inverse = 1 := by
+    ext i j
+    have h := congrArg (fun z : ℤ => (z : K)) (certificate i j)
+    change (∑ k, (if table i k then (1 : K) else 0) * (inverseEntry k j : K)) = if i = j then 1 else 0
+    simpa [ite_mul] using h
+  simpa using tensorPower_rank_of_rightInverse K table inverse cancels t
+
+/-- The exact flattening rank bounds the number of states on any linear cut. -/
+theorem tensorPower_cut_capacity (K : Type*) [Field K] (t h : ℕ)
+    (L : Matrix (Fin t → Fin 6) (Fin (2 ^ h)) K) (R : Matrix (Fin (2 ^ h)) (Fin t → Fin 6) K)
+    (factors : incidenceMatrix K (tensorPowerTable table t) = L * R) : 6 ^ t ≤ 2 ^ h := by
+  calc
+    6 ^ t = (incidenceMatrix K (tensorPowerTable table t)).rank := (tensorPower_rank K t).symm
+    _ = (L * R).rank := congrArg Matrix.rank factors
+    _ ≤ L.rank := Matrix.rank_mul_le_left L R
+    _ ≤ 2 ^ h := by simpa only [Fintype.card_fin] using Matrix.rank_le_card_width L
+
+theorem twoCopy_cut_needs_six_bits (K : Type*) [Field K] {h : ℕ}
+    (L : Matrix (Fin 2 → Fin 6) (Fin (2 ^ h)) K) (R : Matrix (Fin (2 ^ h)) (Fin 2 → Fin 6) K)
+    (factors : incidenceMatrix K (tensorPowerTable table 2) = L * R) : 6 ≤ h := by
+  have capacity := tensorPower_cut_capacity K 2 h L R factors
+  by_contra small
+  have atMost : h ≤ 5 := by omega
+  have bits : (2 : ℕ) ^ h ≤ 2 ^ 5 := Nat.pow_le_pow_right (by decide) atMost
+  norm_num at capacity bits
+  omega
+
+end Table1567445865
+
 end PEqualNP.DiagonalRestriction
