@@ -24,6 +24,10 @@ For this table an eight-cell certificate at the rejected cell (0,2) forces seven
 
 For candidate circuits, fixing several inputs to zero saves each OR gate directly reading one of those inputs. Cutting a circuit at all its AND gates leaves their operands and the final output jointly obtainable from the input and AND-output words within the original OR count. The library checks that budget with shared intermediate signals on any finite collection of samples. [Input restriction](../../lean/PEqualNP/Library/CircuitInputRestriction.lean). [Joint OR synthesis](../../lean/PEqualNP/Library/OrGateSynthesis.lean). [Circuit-to-search theorem](../../lean/PEqualNP/Library/CircuitOrBudget.lean).
 
+The diagonal tensor in §2.1 of the paper gives an OR-gate certificate over every field. Suppose a monotone circuit uses single-site equality inputs, accepts the support of a coefficient tensor, and rejects at least one tuple. If independent local linear maps produce a diagonal with `q` nonzero entries on at least two sites, the circuit needs at least `q − 1` OR gates. The proof establishes the exact slice rank of a weighted diagonal over finite and infinite fields. Independently witnessed diagonal lengths multiply when corresponding sites are grouped. [Diagonal restriction and product proofs](../../lean/PEqualNP/Library/MonotoneTensorDiagonal.lean). [Manuscript, §2.1](https://raw.githubusercontent.com/openai/math/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/paper.pdf#page=7).
+
+For this table and its complement, six accepted cells occupy different rows and columns. Giving those cells coefficient one produces a length-six diagonal after a local column permutation. A product of `t` independently chosen signs supports a tensor with a diagonal of length `6^t` in every characteristic. A circuit for a nonempty product therefore needs at least `6^t − 1` OR gates. The coefficient tensor here is supported on the chosen cells. The separate calculation of the full incidence matrix gives rank five per factor in characteristic two. [Signed diagonal witnesses](Diagonal5577210073.lean). [Full incidence ranks](SignedTensor5577210073.lean).
+
 Two necessary tests on the same list of 357 candidate AND-gate families retain 120. The first test retains 180. The second checks how many shared binary OR gates are needed to construct their operand signatures. It leaves 89 four-gate families and 31 five-gate families. A normalized circuit with injective input wires, at most six excess uses, and an AND-gate family on the list must belong to the retained sublist. The single-copy minimum remains between 17 and 18. [Exact counts and implication for circuits](SignalPriceRoster.lean). [Counting shared gates](RawSignalCharge.lean). [OR synthesis witnesses and rejection certificates](../../lean/PEqualNP/Library/OrGateSynthesis.lean).
 
 To replay the two tests and their 72 certificate modules with the pinned toolchain, run `bash research/one-hot-5577210073/replay-signal-prices.sh` from the repository root.
@@ -33,12 +37,14 @@ To replay the two tests and their 72 certificate modules with the pinned toolcha
 From `lean/` in this branch, use the pinned toolchain.
 
 ```sh
-lake build PEqualNP.Library.MonotoneTensorSlices PEqualNP.Library.MonotoneFlatteningRank PEqualNP.Library.CircuitOrBudget PEqualNP.Library.MonotoneInputCertificate PEqualNP.Library.MonotoneRectangleBound PEqualNP.Library.MonotoneSignalClosure PEqualNP.Library.TensorUnitMinorRank PEqualNP.Defs
+lake build PEqualNP.Library.MonotoneTensorDiagonal PEqualNP.Library.MonotoneTensorSlices PEqualNP.Library.MonotoneFlatteningRank PEqualNP.Library.CircuitOrBudget PEqualNP.Library.MonotoneInputCertificate PEqualNP.Library.MonotoneRectangleBound PEqualNP.Library.MonotoneSignalClosure PEqualNP.Library.TensorUnitMinorRank PEqualNP.Defs
 proof_dir="$(cd ../research/one-hot-5577210073 && pwd)"
 export LEAN_PATH="$proof_dir:$(lake env printenv LEAN_PATH)"
 cd "$proof_dir"
 lean -j1 -o SignedTensor5577210073.olean SignedTensor5577210073.lean
 leanchecker -v SignedTensor5577210073
+lean -j1 -o Diagonal5577210073.olean Diagonal5577210073.lean
+leanchecker -v Diagonal5577210073
 lean -j1 -o GatePrices5577210073.olean GatePrices5577210073.lean
 leanchecker -v GatePrices5577210073
 lean -j1 -o OrBounds5577210073.olean OrBounds5577210073.lean
