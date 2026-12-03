@@ -24,6 +24,10 @@ For this table an eight-cell certificate at the rejected cell (0,2) forces seven
 
 For candidate circuits, fixing several inputs to zero saves each OR gate directly reading one of those inputs. Cutting a circuit at all its AND gates leaves their operands and the final output jointly obtainable from the input and AND-output words within the original OR count. The library checks that budget with shared intermediate signals on any finite collection of samples. [Input restriction](../../lean/PEqualNP/Library/CircuitInputRestriction.lean). [Joint OR synthesis](../../lean/PEqualNP/Library/OrGateSynthesis.lean). [Circuit-to-search theorem](../../lean/PEqualNP/Library/CircuitOrBudget.lean).
 
+Two necessary tests on the same list of 357 candidate AND-gate families retain 120. The first test retains 180. The second checks how many shared binary OR gates are needed to construct their operand signatures. It leaves 89 four-gate families and 31 five-gate families. A normalized circuit with injective input wires, at most six excess uses, and an AND-gate family on the list must belong to the retained sublist. The single-copy minimum remains between 17 and 18. [Exact counts and implication for circuits](SignalPriceRoster.lean). [Counting shared gates](RawSignalCharge.lean). [OR synthesis witnesses and rejection certificates](../../lean/PEqualNP/Library/OrGateSynthesis.lean).
+
+To replay the two tests and their 72 certificate modules with the pinned toolchain, run `bash research/one-hot-5577210073/replay-signal-prices.sh` from the repository root.
+
 ## Replay
 
 From `lean/` in this branch, use the pinned toolchain.
