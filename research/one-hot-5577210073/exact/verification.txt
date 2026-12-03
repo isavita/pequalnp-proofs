@@ -1,0 +1,8 @@
+Exact statement matched the desk template with both value slots set to 18.
+Exact5577210073.lean:10:8: warning: The declaration 'PEqualNP.Outside.V_meta_124220__k18' contains '__', which does not follow the mathlib naming conventions. Consider using single underscores instead.
+
+Note: This linter can be disabled with `set_option linter.style.nameCheck false`
+'PEqualNP.Outside.V_meta_124220__k18' depends on axioms: [propext, Classical.choice, Quot.sound]
+replaying Exact5577210073
+replaying AllRootCases
+replaying AllFamilyCases
