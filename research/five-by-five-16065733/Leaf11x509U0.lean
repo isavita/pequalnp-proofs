@@ -1,0 +1,19 @@
+import States11x509
+
+namespace PEqualNP.Outside.V_meta_123881_aux
+set_option maxHeartbeats 0
+set_option maxRecDepth 100000
+
+private noncomputable def computedyes11x509U0 : { u : Unit // pred11x509U state11x509U0 = true } := ⟨(), by decide +kernel⟩
+theorem yes11x509U0 : pred11x509U state11x509U0 = true := computedyes11x509U0.2
+private noncomputable def computedyes11x509U1 : { u : Unit // pred11x509U state11x509U1 = true } := ⟨(), by decide +kernel⟩
+theorem yes11x509U1 : pred11x509U state11x509U1 = true := computedyes11x509U1.2
+private noncomputable def computedyes11x509U2 : { u : Unit // pred11x509U state11x509U2 = true } := ⟨(), by decide +kernel⟩
+theorem yes11x509U2 : pred11x509U state11x509U2 = true := computedyes11x509U2.2
+private noncomputable def computedyes11x509U3 : { u : Unit // pred11x509U state11x509U3 = true } := ⟨(), by decide +kernel⟩
+theorem yes11x509U3 : pred11x509U state11x509U3 = true := computedyes11x509U3.2
+private noncomputable def computedyes11x509U4 : { u : Unit // pred11x509U state11x509U4 = true } := ⟨(), by decide +kernel⟩
+theorem yes11x509U4 : pred11x509U state11x509U4 = true := computedyes11x509U4.2
+private noncomputable def computedyes11x509U5 : { u : Unit // pred11x509U state11x509U5 = true } := ⟨(), by decide +kernel⟩
+theorem yes11x509U5 : pred11x509U state11x509U5 = true := computedyes11x509U5.2
+end PEqualNP.Outside.V_meta_123881_aux

@@ -1,0 +1,19 @@
+import FiveSampling
+import RootConfig12
+import CoreLower958
+
+namespace PEqualNP.Outside.V_meta_123881_aux
+
+private def raw983 : List Nat := [31, 992, 31744, 32505856, 2164802, 4329604, 8659208, 17318416]
+
+private theorem transferred983 : localRefute raw983 507375 10 10 := by
+  apply transfer_sampled_floor (B := 507375) (known := coreBasis958) [16, 15, 18, 17, 19, 11, 10, 13, 12, 14, 6, 5, 8, 7, 9, 1, 0, 3, 2, 4, 21, 20, 23, 22, 24] (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  · unfold inAvailM
+    decide +kernel
+  · exact coreLower958
+
+theorem excludedRoot983 : ¬ feasibleBranch INP_ALL 33554431 16065733 rootCuts 12 12 12 root12x983 :=
+  dismissRestriction (basis := raw983) (region := 507375) (budget := 10) (by decide +kernel)
+    (unboundedNegations transferred983)
+
+end PEqualNP.Outside.V_meta_123881_aux
