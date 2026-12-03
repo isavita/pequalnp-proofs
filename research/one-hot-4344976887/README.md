@@ -12,17 +12,21 @@ For a finite family of different tables, the selected factor may occupy any coor
 
 For other six-by-six one-hot tables, the restriction checker takes the 36-bit truth table as an explicit argument. Supply proved lower bounds on selected entry masks. The checker tests the remaining circuit budget and a common theorem translates its certificate to the project’s circuit model. The example replays the 16-gate lower bound for this table using 123 restriction certificates. [General checker](../../lean/PEqualNP/Library/SixBySixCircuitSearch.lean). [Example](RestrictionReplay.lean).
 
+The restriction certificate also applies to every six-by-six Boolean table with the same entries inside its mask. The circuit may behave arbitrarily elsewhere. For mask `0xaebaeb`, fixing 16 entries leaves 1,048,576 distinct completions, each requiring at least 11 gates. For mask `0x2fbefbef`, all 2,048 completions need at least 14 gates. For mask `0x3fffffff`, the last row is free and every one of its 64 completions needs at least 15 gates. The family sizes and gate bounds are proved together. [Transfer and counting](../../lean/PEqualNP/Library/SixBySixPatterns.lean). [Five checked families](CompletionFamilies.lean).
+
 ## Replay
 
 The new certificates were checked with the pinned toolchain against upstream commit `16a6362b1761cac0e81c355d0912752c3f57e147`. From `lean/`, run the following commands in one shell.
 
 ```sh
-lake build PEqualNP.Library.SixBySixCircuitSearch PEqualNP.Library.Matrix4344976887Products PEqualNP.Library.MonotoneFactorTransfer PEqualNP.Outside.V_meta_124744__k14
+lake build PEqualNP.Library.SixBySixPatterns PEqualNP.Library.Matrix4344976887Products PEqualNP.Library.MonotoneFactorTransfer PEqualNP.Outside.V_meta_124744__k14
 proof_dir="$(cd ../research/one-hot-4344976887 && pwd)"
 export LEAN_PATH="$proof_dir:$(lake env printenv LEAN_PATH)"
 cd "$proof_dir"
 lean -j1 -o RestrictionReplay.olean RestrictionReplay.lean
 leanchecker -v RestrictionReplay
+lean -o CompletionFamilies.olean CompletionFamilies.lean
+leanchecker -v CompletionFamilies
 lean -j1 -o FanoutLower17.olean FanoutLower17.lean
 leanchecker -v FanoutLower17
 lean -o Bounds.olean Bounds.lean
