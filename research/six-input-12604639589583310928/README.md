@@ -1,15 +1,17 @@
 # Six-input table 12604639589583310928
 
-Lean checks a 14-gate AND/OR/NOT circuit and proves that any circuit computing this table has at least 13 gates. The lower bound uses eleven binary gates and two NOT gates. All gates have fan-in at most two. Inputs are six ordinary Boolean bits.
+The minimum is **14 gates** for six ordinary Boolean inputs, binary AND and OR, and unary NOT. Each gate counts once and its output can be reused. [The exact theorem](CircuitMinimum.lean) gives both an explicit upper bound and a lower bound for every circuit computing the table.
 
-[Bounds.lean](Bounds.lean) gives the interval. The circuit appears in [Upper14.lean](proofs/Upper14.lean). The count of necessary NOT gates comes from [InversionLower.lean](proofs/InversionLower.lean). The lower bound combines this with restrictions of the truth table in [PhysicalThirteen.lean](proofs/PhysicalThirteen.lean).
+To check the result, run `bash replay.sh /path/to/pequalnp-proofs --exact` from this directory. The script builds the sources with the proof repository’s pinned Lean 4.36.0 toolchain, prints the axioms of the exact theorem, and replays the final module with `leanchecker`. Each replay uses its own temporary directory. The full check compiles hundreds of modules.
 
-Run `bash replay.sh` from this directory in the proof repository. To use a different checkout of the proof repository, give its path as the first argument. The replay uses the repository’s pinned Lean toolchain and prints the axioms of the interval theorem. It has been checked with Lean 4.36.0. The exact minimum remains open in this bundle.
+## How the lower bound works
 
-The independent-copy application is proved in [RecoveredDropPowers.lean](https://github.com/isavita/pequalnp-proofs/blob/98f8bd8c183a2bf8df5b9ce882dfa553e99bbcc8/lean/PEqualNP/Methods/RecoveredDropPowers.lean#L68).
+1. [A 14-gate circuit](proofs/Upper14.lean) computes the 64 table entries. The [binary-gate lower bound](proofs/PhysicalThirteen.lean) and the [NOT-gate lower bound](proofs/InversionLower.lean) imply that any circuit of size at most 13 would have exactly eleven binary gates and two NOT gates.
+2. [A restriction to 48 rows](proofs/CheckedRestriction.lean) still needs eleven binary gates even when complements are free. The row mask is `0xffffffffcccccccc`, with bit `i` selecting row `i`.
+3. The [exclusion proof](proofs/ExactLower.lean) rules out the remaining eleven-binary, two-NOT budget. The [checker](proofs/PriceTable.lean) verifies all successors of each of 8,219 circuit states. It closes branches by applying verified lower bounds on restricted rows, counting output drops, or reusing an earlier checked state.
 
-## Remaining case
+## Smaller replays
 
-[Remaining.lean](Remaining.lean) proves that fifteen specific 48-row lower bounds suffice to establish an exact minimum of 14. Each row mask deletes one assignment to two input bits. On the retained rows, the goal is to rule out ten binary gates when complements are free. The theorem quantifies over all fifteen masks. Its hypotheses remain open.
+The default `bash replay.sh /path/to/pequalnp-proofs` checks the [13-to-14 interval](Bounds.lean). The `--remaining` option checks an earlier [reduction to fifteen row restrictions](Remaining.lean). The exact proof uses the single restriction above together with lower bounds on smaller row sets.
 
-The file gives the masks in hexadecimal, with bit `i` selecting input row `i`. [The verifier](proofs/ConditionalFourteen.lean) checks all 936 search cases against the listed hypotheses and the unconditional interval proof. Run `bash replay.sh /path/to/pequalnp-proofs --remaining` to reproduce both checks. The conditional theorem uses only `propext`, `Classical.choice` and `Quot.sound`.
+For independent copies, the [product theorem](https://github.com/isavita/pequalnp-proofs/blob/8069a8e4d1642b6bb292d8bb1f9e0ec89c2913e6/lean/PEqualNP/Methods/TensorInversionComplexity.lean#L170) gives the exact minimum number of NOT gates with unrestricted AND and OR gates.
