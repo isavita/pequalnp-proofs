@@ -1,0 +1,19 @@
+--- a/OAI/LinearAlgebra/SpectralBooks/NatSpectralExponent.lean
++++ b/OAI/LinearAlgebra/SpectralBooks/NatSpectralExponent.lean
+@@ -55,10 +55,12 @@
+   rw [NNReal.coe_rpow, NNReal.coe_natCast]
+   have hv : 0 < (v (n : A) : ℝ) := by
+     exact_mod_cast zero_lt_one.trans_le (spectral_natCast_one_le v hmono n hn)
+-  apply (Real.strictMonoOn_logb (by norm_num : (1 : ℝ) < 2)).injOn
+-      (show 0 < (v (n : A) : ℝ) from hv) (Real.rpow_pos_of_pos (by exact_mod_cast hn : 0 < (n : ℝ)) _)
+-  rw [Real.logb_rpow_eq_mul_logb_of_pos (by positivity)]
+-  exact spectral_natCast_logb v hmono n hn
++  have eqlog : logb 2 ((v (n : A) : ℝ≥0) : ℝ) =
++      logb 2 ((n : ℝ) ^ logb 2 (v (2 : A))) := by
++    rw [Real.logb_rpow_eq_mul_logb_of_pos (by exact_mod_cast hn : (0 : ℝ) < n)]
++    exact spectral_natCast_logb v hmono n hn
++  exact (Real.strictMonoOn_logb (by norm_num : (1 : ℝ) < 2)).injOn hv
++    (Real.rpow_pos_of_pos (by exact_mod_cast hn : (0 : ℝ) < n) _) eqlog
+ 
+ end SpectralBooks
+ end LinearAlgebra
