@@ -6,17 +6,23 @@ For desk table `5577210073`, the ordinary and complemented incidence matrices ha
 
 The original table has a checked 18-gate monotone circuit, and every such circuit needs at least 17 gates. Gates have fan-in at most two. Each input activates exactly one row wire and one column wire. The circuit uses three initial row-column unions. The fanout lower bound adapts the upstream finite cut checker credited in its source. [Checked interval](Bounds17To18.lean). [18-gate circuit](Upper18.lean). [Lower bound](FanoutLower17.lean).
 
+For a list of observed signals, the library decides exactly which words can be expressed using those signals, constant false, AND and OR. For each positive entry it intersects the signals active there, then checks whether that intersection stays inside the target. The ordered-gate test works when the two operands of each designated AND gate may be enlarged by expressions in earlier gate outputs. Restricting to any selection of entries preserves a successful realization. [General Lean proofs](../../lean/PEqualNP/Library/MonotoneSignalClosure.lean).
+
+Of 357 explicitly listed candidate families of designated gates, 180 can realize the target with that unrestricted allowance for intervening expressions. For the remaining 177, the proof gives a restriction to at most five of the 36 cells on which every gate order fails. The single-copy bounds above count all circuit gates. [Classification with replayable witnesses](ProducerRosterFull.lean).
+
 ## Replay
 
 From `lean/` in this branch, use the pinned toolchain.
 
 ```sh
-lake build PEqualNP.Library.TensorUnitMinorRank PEqualNP.Defs
+lake build PEqualNP.Library.MonotoneSignalClosure PEqualNP.Library.TensorUnitMinorRank PEqualNP.Defs
 proof_dir="$(cd ../research/one-hot-5577210073 && pwd)"
 export LEAN_PATH="$proof_dir:$(lake env printenv LEAN_PATH)"
 cd "$proof_dir"
 lean -j1 -o SignedTensor5577210073.olean SignedTensor5577210073.lean
 leanchecker -v SignedTensor5577210073
+lean -j1 -o ProducerRosterFull.olean ProducerRosterFull.lean
+leanchecker -v ProducerRosterFull
 lean -j1 -o FanoutLower17.olean FanoutLower17.lean
 leanchecker -v FanoutLower17
 lean -j1 -o Upper18.olean Upper18.lean
