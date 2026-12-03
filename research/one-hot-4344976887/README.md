@@ -10,15 +10,19 @@ The single-copy minimum is either 17 or 18 monotone fan-in-two gates. The witnes
 
 For a finite family of different tables, the selected factor may occupy any coordinate. With `t` ordinary or complemented copies of this six-by-six table and at least one ordinary copy, the product needs at least `2 * 6^t + 5` gates. One ordinary copy paired with either sign needs at least 77 gates. The encoding has one input wire per complete row tuple and one per complete column tuple. [Transfer theorem](../../lean/PEqualNP/Library/MonotoneFactorTransfer.lean). [Product proofs](SignedProductBounds17.lean).
 
+For other six-by-six one-hot tables, the restriction checker takes the 36-bit truth table as an explicit argument. Supply proved lower bounds on selected entry masks. The checker tests the remaining circuit budget and a common theorem translates its certificate to the project’s circuit model. The example replays the 16-gate lower bound for this table using 123 restriction certificates. [General checker](../../lean/PEqualNP/Library/SixBySixCircuitSearch.lean). [Example](RestrictionReplay.lean).
+
 ## Replay
 
 The new certificates were checked with the pinned toolchain against upstream commit `16a6362b1761cac0e81c355d0912752c3f57e147`. From `lean/`, run the following commands in one shell.
 
 ```sh
-lake build PEqualNP.Library.Matrix4344976887Products PEqualNP.Library.MonotoneFactorTransfer PEqualNP.Outside.V_meta_124744__k14
+lake build PEqualNP.Library.SixBySixCircuitSearch PEqualNP.Library.Matrix4344976887Products PEqualNP.Library.MonotoneFactorTransfer PEqualNP.Outside.V_meta_124744__k14
 proof_dir="$(cd ../research/one-hot-4344976887 && pwd)"
 export LEAN_PATH="$proof_dir:$(lake env printenv LEAN_PATH)"
 cd "$proof_dir"
+lean -j1 -o RestrictionReplay.olean RestrictionReplay.lean
+leanchecker -v RestrictionReplay
 lean -j1 -o FanoutLower17.olean FanoutLower17.lean
 leanchecker -v FanoutLower17
 lean -o Bounds.olean Bounds.lean
