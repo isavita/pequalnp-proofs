@@ -280,4 +280,38 @@ theorem sixInput_tensor_size_bound {t : ℕ} (ht : 0 < t) (C : Circuit) (legal :
   apply tensor_size_bound ht deskTable desk_essential (row 1) (row 53) (row 55) (row 63) <;>
     first | exact legal | exact computes | decide +kernel
 
+/-- An essential input has two assignments that differ only there and on which
+the function gives different outputs. -/
+def EssentialAt {n : ℕ} (f : (Fin n → Bool) → Bool) (j : Fin n) : Prop :=
+  ∃ x y : Fin n → Bool, f x = true ∧ f y = false ∧ ∀ k, k ≠ j → x k = y k
+
+/-- Connecting a set of essential inputs takes a binary gate for each input
+after the first. Inversions count separately, even when gates are shared. -/
+theorem essential_wire_bound {n : ℕ} (f : (Fin n → Bool) → Bool) (E : Finset (Fin n))
+    (active : ∀ j ∈ E, EssentialAt f j) (C : Circuit) (legal : FanInTwo C)
+    (computes : ∀ x, C.eval (List.ofFn x) = f x) :
+    E.card + notCount C ≤ C.size + 1 := by
+  obtain ⟨S,card,agree⟩ := support_size n C.gates (fun g hg => (legal g hg).2) {C.output}
+  have subset : E.image Fin.val ⊆ S := by
+    rintro w hw
+    obtain ⟨j,hj,rfl⟩ := Finset.mem_image.mp hw
+    by_contra absent
+    obtain ⟨x,y,accepted,rejected,rest⟩ := active j hj
+    have reads (i : ℕ) (hi : i ∈ S) :
+        (List.ofFn x).getD i false = (List.ofFn y).getD i false := by
+      by_cases h : i < n
+      · have different : (⟨i,h⟩ : Fin n) ≠ j := fun eq =>
+          absent ((congrArg Fin.val eq) ▸ hi)
+        simpa [List.getD,List.getElem?_eq_getElem,h] using rest ⟨i,h⟩ different
+      · rw [List.getD_eq_default _ _ (by simpa using Nat.le_of_not_gt h),
+            List.getD_eq_default _ _ (by simpa using Nat.le_of_not_gt h)]
+    have eq : C.eval (List.ofFn x) = C.eval (List.ofFn y) :=
+      agree _ _ (by simp) (by simp) reads _ (Finset.mem_singleton_self _)
+    rw [computes,computes,accepted,rejected] at eq
+    contradiction
+  have bound := (Finset.card_le_card subset).trans card
+  rw [Finset.card_image_of_injective _ Fin.val_injective,Finset.card_singleton] at bound
+  have total := gate_total C
+  omega
+
 end PEqualNP.Methods.TensorNotCount

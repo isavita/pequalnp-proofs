@@ -202,9 +202,113 @@ theorem exact_weights {ι : Type*} [Fintype ι] {n : ι → ℕ} {N : ℕ}
       simpa [optimalCount,sat,fit,zero,top,strict,eq] using check
   · simpa [optimalCount,sat,fit] using check
 
+open PEqualNP.Methods.TensorNotCount
+
+/-- With each other block held at an accepting input, changing one essential
+coordinate in a block changes the conjunction on the corresponding wire. -/
+theorem essential_in_conjunction {ι : Type*} [Fintype ι] {n : ι → ℕ} {N : ℕ}
+    (wire : (Σ i, Fin (n i)) ≃ Fin N) (f : ∀ i, (Fin (n i) → Bool) → Bool)
+    (accepts : ∀ i, ∃ x, f i x = true) {i : ι} {j : Fin (n i)}
+    (essential : EssentialAt (f i) j) : EssentialAt (conjunction wire f) (wire ⟨i,j⟩) := by
+  classical
+  choose base good using accepts
+  obtain ⟨a,b,ha,hb,agree⟩ := essential
+  let pack (x : ∀ t, Fin (n t) → Bool) (p : Fin N) := x (wire.symm p).1 (wire.symm p).2
+  have read (x : ∀ t, Fin (n t) → Bool) (t : ι) (u : Fin (n t)) : pack x (wire ⟨t,u⟩) = x t u :=
+    congrArg (fun q : Σ t, Fin (n t) => x q.1 q.2) (wire.symm_apply_apply ⟨t,u⟩)
+  have accepted (x : ∀ t, Fin (n t) → Bool) : conjunction wire f (pack x) = true ↔ ∀ t, f t (x t) = true := by
+    simp only [conjunction,onSet,Finset.mem_univ,true_implies,decide_eq_true_eq,read]
+  let left := Function.update base i a
+  let right := Function.update base i b
+  refine ⟨pack left,pack right,accepted left |>.mpr ?_,Bool.eq_false_iff.mpr ?_,?_⟩
+  · intro t
+    by_cases same : t=i
+    · subst t; simpa [left] using ha
+    · simpa [left,Function.update_of_ne same] using good t
+  · intro yes
+    have atI := (accepted right).mp yes i
+    simp [right,hb] at atI
+  · rintro k different
+    obtain ⟨⟨t,u⟩,rfl⟩ := wire.surjective k
+    rw [read,read]
+    by_cases same : t=i
+    · subst t
+      have ne : u ≠ j := by rintro rfl; exact different rfl
+      simpa [left,right] using agree u ne
+    · simp [Function.update_of_ne same]
+
+/-- Each essential wire after the first costs a binary gate. The optimal
+inversion count adds to this lower bound on total gates. -/
+theorem mixed_size {ι : Type*} [Fintype ι] {n : ι → ℕ} {N : ℕ}
+    (wire : (Σ i, Fin (n i)) ≃ Fin N) (f : ∀ i, (Fin (n i) → Bool) → Bool)
+    (accepts : ∀ i, ∃ x, f i x = true) (E : ∀ i, Finset (Fin (n i)))
+    (active : ∀ i, ∀ j ∈ E i, EssentialAt (f i) j) (C : Circuit) (legal : FanInTwo C)
+    (works : ∀ x, C.eval (List.ofFn x) = conjunction wire f x) :
+    (∑ i, (E i).card) + optimalCount f ≤ C.size + 1 := by
+  classical
+  let wires := (Finset.univ.sigma E).map wire.toEmbedding
+  have necessary : ∀ k ∈ wires, EssentialAt (conjunction wire f) k := by
+    intro k mem
+    obtain ⟨⟨i,j⟩,h,rfl⟩ := Finset.mem_map.mp mem
+    exact essential_in_conjunction wire f accepts (active i j (Finset.mem_sigma.mp h).2)
+  have cost := essential_wire_bound _ wires necessary C legal works
+  have inv := (exact_mixed wire f).2 (show notCount C ∈ counts (conjunction wire f) from ⟨C,legal,rfl,works⟩)
+  have size : wires.card = ∑ i, (E i).card := by simp [wires,Finset.card_sigma]
+  omega
+
+private lemma weight_essential {n k : ℕ} (fit : k ≤ n) (i : Fin n) : EssentialAt (atWeight k) i := by
+  classical
+  obtain ⟨x,hx⟩ := weight_possible.mpr fit
+  let flip := Function.update x i (!(x i))
+  let supp (z : Fin n → Bool) := Finset.univ.filter fun j => z j = true
+  have card : (supp x).card = k := decide_eq_true_eq.mp hx
+  refine ⟨x,flip,hx,Bool.eq_false_iff.mpr ?_,fun j ne => by simp [flip,Function.update_of_ne ne]⟩
+  intro yes
+  have other : (supp flip).card = k := decide_eq_true_eq.mp yes
+  cases value : x i with
+  | true =>
+    have present : i ∈ supp x := by simp [supp,value]
+    have drops : supp flip = (supp x).erase i := by
+      ext j
+      by_cases ne : j=i
+      · subst j; simp [supp,flip,value]
+      · simp [supp,flip,ne]
+    rw [drops,Finset.card_erase_of_mem present] at other
+    have positive := Finset.card_pos.mpr ⟨i,present⟩
+    omega
+  | false =>
+    have absent : i ∉ supp x := by simp [supp,value]
+    have rises : supp flip = insert i (supp x) := by
+      ext j
+      by_cases ne : j=i
+      · subst j; simp [supp,flip,value]
+      · simp [supp,flip,ne]
+    rw [rises,Finset.card_insert_of_notMem absent] at other
+    omega
+
+/-- If each weight is attainable and at least one is below the block size,
+every circuit for all the exact-cardinality tests uses at least N gates on N inputs. -/
+theorem weights_size {ι : Type*} [Fintype ι] {n : ι → ℕ} {N : ℕ}
+    (wire : (Σ i, Fin (n i)) ≃ Fin N) (k : ι → ℕ) (fit : ∀ i, k i ≤ n i)
+    (below : ∃ i, k i < n i) (C : Circuit) (legal : FanInTwo C)
+    (works : ∀ x, C.eval (List.ofFn x) = conjunction wire (fun i => atWeight (k i)) x) :
+    N ≤ C.size := by
+  classical
+  have bound := mixed_size wire (fun i => atWeight (k i)) (fun i => weight_possible.mpr (fit i))
+    (fun _ => Finset.univ) (fun i j _ => weight_essential (fit i) j) C legal works
+  have optimum := (exact_mixed wire (fun i => atWeight (k i))).unique (exact_weights wire k)
+  simp [fit,below] at optimum
+  have coords := Fintype.card_congr wire
+  simp only [Fintype.card_sigma,Fintype.card_fin] at coords
+  simp only [Finset.card_univ,Fintype.card_fin,optimum] at bound
+  omega
+
 #print axioms greatest_product
 #print axioms greatest_on
 #print axioms exact_mixed
 #print axioms exact_weights
+#print axioms essential_in_conjunction
+#print axioms mixed_size
+#print axioms weights_size
 
 end PEqualNP.Methods.MixedInversionComplexity
