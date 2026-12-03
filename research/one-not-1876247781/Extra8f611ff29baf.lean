@@ -1,0 +1,33 @@
+import DataExtra8f611ff29baf
+import ChildExtra8f611ff29bafB0
+import ChildExtra8f611ff29bafB32
+import ChildExtra8f611ff29bafB64
+import ChildExtra8f611ff29bafB96
+import ChildExtra8f611ff29bafB128
+import ChildExtra8f611ff29bafB160
+import ChildExtra8f611ff29bafB192
+import ChildExtra8f611ff29bafU0
+import ChildExtra8f611ff29bafU32
+
+namespace PEqualNP.Outside.V_meta_124687__k15
+set_option maxRecDepth 100000
+set_option maxHeartbeats 0
+
+private theorem all8f611ff29bafB : (child8f611ff29bafB).all bool8f611ff29bafB = true := by
+  rw [equal8f611ff29bafB]
+  simp only [List.all_cons, List.all_nil, Bool.true_and, yes8f611ff29bafB0, yes8f611ff29bafB1, yes8f611ff29bafB2, yes8f611ff29bafB3, yes8f611ff29bafB4, yes8f611ff29bafB5, yes8f611ff29bafB6, yes8f611ff29bafB7, yes8f611ff29bafB8, yes8f611ff29bafB9, yes8f611ff29bafB10, yes8f611ff29bafB11, yes8f611ff29bafB12, yes8f611ff29bafB13, yes8f611ff29bafB14, yes8f611ff29bafB15, yes8f611ff29bafB16, yes8f611ff29bafB17, yes8f611ff29bafB18, yes8f611ff29bafB19, yes8f611ff29bafB20, yes8f611ff29bafB21, yes8f611ff29bafB22, yes8f611ff29bafB23, yes8f611ff29bafB24, yes8f611ff29bafB25, yes8f611ff29bafB26, yes8f611ff29bafB27, yes8f611ff29bafB28, yes8f611ff29bafB29, yes8f611ff29bafB30, yes8f611ff29bafB31, yes8f611ff29bafB32, yes8f611ff29bafB33, yes8f611ff29bafB34, yes8f611ff29bafB35, yes8f611ff29bafB36, yes8f611ff29bafB37, yes8f611ff29bafB38, yes8f611ff29bafB39, yes8f611ff29bafB40, yes8f611ff29bafB41, yes8f611ff29bafB42, yes8f611ff29bafB43, yes8f611ff29bafB44, yes8f611ff29bafB45, yes8f611ff29bafB46, yes8f611ff29bafB47, yes8f611ff29bafB48, yes8f611ff29bafB49, yes8f611ff29bafB50, yes8f611ff29bafB51, yes8f611ff29bafB52, yes8f611ff29bafB53, yes8f611ff29bafB54, yes8f611ff29bafB55, yes8f611ff29bafB56, yes8f611ff29bafB57, yes8f611ff29bafB58, yes8f611ff29bafB59, yes8f611ff29bafB60, yes8f611ff29bafB61, yes8f611ff29bafB62, yes8f611ff29bafB63, yes8f611ff29bafB64, yes8f611ff29bafB65, yes8f611ff29bafB66, yes8f611ff29bafB67, yes8f611ff29bafB68, yes8f611ff29bafB69, yes8f611ff29bafB70, yes8f611ff29bafB71, yes8f611ff29bafB72, yes8f611ff29bafB73, yes8f611ff29bafB74, yes8f611ff29bafB75, yes8f611ff29bafB76, yes8f611ff29bafB77, yes8f611ff29bafB78, yes8f611ff29bafB79, yes8f611ff29bafB80, yes8f611ff29bafB81, yes8f611ff29bafB82, yes8f611ff29bafB83, yes8f611ff29bafB84, yes8f611ff29bafB85, yes8f611ff29bafB86, yes8f611ff29bafB87, yes8f611ff29bafB88, yes8f611ff29bafB89, yes8f611ff29bafB90, yes8f611ff29bafB91, yes8f611ff29bafB92, yes8f611ff29bafB93, yes8f611ff29bafB94, yes8f611ff29bafB95, yes8f611ff29bafB96, yes8f611ff29bafB97, yes8f611ff29bafB98, yes8f611ff29bafB99, yes8f611ff29bafB100, yes8f611ff29bafB101, yes8f611ff29bafB102, yes8f611ff29bafB103, yes8f611ff29bafB104, yes8f611ff29bafB105, yes8f611ff29bafB106, yes8f611ff29bafB107, yes8f611ff29bafB108, yes8f611ff29bafB109, yes8f611ff29bafB110, yes8f611ff29bafB111, yes8f611ff29bafB112, yes8f611ff29bafB113, yes8f611ff29bafB114, yes8f611ff29bafB115, yes8f611ff29bafB116, yes8f611ff29bafB117, yes8f611ff29bafB118, yes8f611ff29bafB119, yes8f611ff29bafB120, yes8f611ff29bafB121, yes8f611ff29bafB122, yes8f611ff29bafB123, yes8f611ff29bafB124, yes8f611ff29bafB125, yes8f611ff29bafB126, yes8f611ff29bafB127, yes8f611ff29bafB128, yes8f611ff29bafB129, yes8f611ff29bafB130, yes8f611ff29bafB131, yes8f611ff29bafB132, yes8f611ff29bafB133, yes8f611ff29bafB134, yes8f611ff29bafB135, yes8f611ff29bafB136, yes8f611ff29bafB137, yes8f611ff29bafB138, yes8f611ff29bafB139, yes8f611ff29bafB140, yes8f611ff29bafB141, yes8f611ff29bafB142, yes8f611ff29bafB143, yes8f611ff29bafB144, yes8f611ff29bafB145, yes8f611ff29bafB146, yes8f611ff29bafB147, yes8f611ff29bafB148, yes8f611ff29bafB149, yes8f611ff29bafB150, yes8f611ff29bafB151, yes8f611ff29bafB152, yes8f611ff29bafB153, yes8f611ff29bafB154, yes8f611ff29bafB155, yes8f611ff29bafB156, yes8f611ff29bafB157, yes8f611ff29bafB158, yes8f611ff29bafB159, yes8f611ff29bafB160, yes8f611ff29bafB161, yes8f611ff29bafB162, yes8f611ff29bafB163, yes8f611ff29bafB164, yes8f611ff29bafB165, yes8f611ff29bafB166, yes8f611ff29bafB167, yes8f611ff29bafB168, yes8f611ff29bafB169, yes8f611ff29bafB170, yes8f611ff29bafB171, yes8f611ff29bafB172, yes8f611ff29bafB173, yes8f611ff29bafB174, yes8f611ff29bafB175, yes8f611ff29bafB176, yes8f611ff29bafB177, yes8f611ff29bafB178, yes8f611ff29bafB179, yes8f611ff29bafB180, yes8f611ff29bafB181, yes8f611ff29bafB182, yes8f611ff29bafB183, yes8f611ff29bafB184, yes8f611ff29bafB185, yes8f611ff29bafB186, yes8f611ff29bafB187, yes8f611ff29bafB188, yes8f611ff29bafB189, yes8f611ff29bafB190, yes8f611ff29bafB191, yes8f611ff29bafB192, yes8f611ff29bafB193, yes8f611ff29bafB194, yes8f611ff29bafB195, yes8f611ff29bafB196, yes8f611ff29bafB197, yes8f611ff29bafB198, yes8f611ff29bafB199, yes8f611ff29bafB200, yes8f611ff29bafB201, yes8f611ff29bafB202, yes8f611ff29bafB203, yes8f611ff29bafB204, yes8f611ff29bafB205, yes8f611ff29bafB206, yes8f611ff29bafB207, yes8f611ff29bafB208, yes8f611ff29bafB209, yes8f611ff29bafB210, yes8f611ff29bafB211, yes8f611ff29bafB212, yes8f611ff29bafB213, yes8f611ff29bafB214, yes8f611ff29bafB215, yes8f611ff29bafB216, yes8f611ff29bafB217, yes8f611ff29bafB218, yes8f611ff29bafB219]
+private theorem all8f611ff29bafU : (child8f611ff29bafU).all bool8f611ff29bafU = true := by
+  rw [equal8f611ff29bafU]
+  simp only [List.all_cons, List.all_nil, Bool.true_and, yes8f611ff29bafU0, yes8f611ff29bafU1, yes8f611ff29bafU2, yes8f611ff29bafU3, yes8f611ff29bafU4, yes8f611ff29bafU5, yes8f611ff29bafU6, yes8f611ff29bafU7, yes8f611ff29bafU8, yes8f611ff29bafU9, yes8f611ff29bafU10, yes8f611ff29bafU11, yes8f611ff29bafU12, yes8f611ff29bafU13, yes8f611ff29bafU14, yes8f611ff29bafU15, yes8f611ff29bafU16, yes8f611ff29bafU17, yes8f611ff29bafU18, yes8f611ff29bafU19, yes8f611ff29bafU20, yes8f611ff29bafU21, yes8f611ff29bafU22, yes8f611ff29bafU23, yes8f611ff29bafU24, yes8f611ff29bafU25, yes8f611ff29bafU26, yes8f611ff29bafU27, yes8f611ff29bafU28, yes8f611ff29bafU29, yes8f611ff29bafU30, yes8f611ff29bafU31, yes8f611ff29bafU32, yes8f611ff29bafU33, yes8f611ff29bafU34, yes8f611ff29bafU35]
+theorem refuteExtra8f611ff29baf : localRefute wiresExtra8f611ff29baf 55630052544 10 1 := by
+  apply checkLocalSearch settingsExtra8f611ff29baf validExtra8f611ff29baf
+  exact splitSearch (roots := rootsExtra8f611ff29baf) (depth := 7) [] [] (by decide +kernel)
+    (by have h := all8f611ff29bafB
+        unfold child8f611ff29bafB bool8f611ff29bafB at h
+        simp only [PieceProofs, List.drop_zero]
+        exact h)
+    (by have h := all8f611ff29bafU
+        unfold child8f611ff29bafU bool8f611ff29bafU at h
+        simp only [PieceProofs, List.drop_zero]
+        exact h)
+end PEqualNP.Outside.V_meta_124687__k15

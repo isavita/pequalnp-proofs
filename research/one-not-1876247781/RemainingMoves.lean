@@ -3,16 +3,13 @@ import RootBridge
 import Frontier2015
 import Frontier2047
 import Frontier3551
-import Frontier3575
 import Frontier3583
 import Frontier3839
 import Frontier3959
 import Frontier3967
 import Frontier4063
-import Frontier4079
 import Frontier4087
 import Frontier4091
-import Frontier4093
 import Frontier4094
 import Frontier4095
 
@@ -27,26 +24,23 @@ def remainingMoves : List (ℕ × ℕ × List ℕ) := [
     (2015, 166, pending2015),
     (2047, 255, pending2047),
     (3551, 163, pending3551),
-    (3575, 167, pending3575),
     (3583, 251, pending3583),
     (3839, 251, pending3839),
     (3959, 170, pending3959),
     (3967, 251, pending3967),
     (4063, 249, pending4063),
-    (4079, 241, pending4079),
     (4087, 255, pending4087),
     (4091, 245, pending4091),
-    (4093, 245, pending4093),
     (4094, 255, pending4094),
     (4095, 402, pending4095)]
 
 theorem remaining_statistics :
     remainingMoves.map Prod.fst = supportIDs.filter (fun m => !(excludedSupports.contains m)) ∧
-    (remainingMoves.map (fun r => r.2.1)).sum = 3566 ∧
-    (remainingMoves.map (fun r => r.2.2.length)).sum = 1623 ∧
+    (remainingMoves.map (fun r => r.2.1)).sum = 2913 ∧
+    (remainingMoves.map (fun r => r.2.2.length)).sum = 1540 ∧
     ∀ r ∈ remainingMoves, Necessary r.1 r.2.1 r.2.2 := by
   refine ⟨by decide +kernel, by decide, by decide, ?_⟩
-  exact ball_cons frontier2015 (ball_cons frontier2047 (ball_cons frontier3551 (ball_cons frontier3575 (ball_cons frontier3583 (ball_cons frontier3839 (ball_cons frontier3959 (ball_cons frontier3967 (ball_cons frontier4063 (ball_cons frontier4079 (ball_cons frontier4087 (ball_cons frontier4091 (ball_cons frontier4093 (ball_cons frontier4094 (ball_cons frontier4095 (ball_nil)))))))))))))))
+  exact ball_cons frontier2015 (ball_cons frontier2047 (ball_cons frontier3551 (ball_cons frontier3583 (ball_cons frontier3839 (ball_cons frontier3959 (ball_cons frontier3967 (ball_cons frontier4063 (ball_cons frontier4087 (ball_cons frontier4091 (ball_cons frontier4094 (ball_cons frontier4095 (ball_nil))))))))))))
 
 private theorem unfinished (mask : ℕ) (hm : mask ∈ supportIDs) :
     (initialWireSet mask).ws.map W.tt ≠ [TARGET_FULL] := by

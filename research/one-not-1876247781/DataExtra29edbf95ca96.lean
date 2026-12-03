@@ -1,0 +1,78 @@
+import BasisExtra29edbf95ca96
+
+namespace PEqualNP.Outside.V_meta_124687__k15
+set_option maxRecDepth 100000
+set_option maxHeartbeats 0
+
+private def packedWord29edbf95ca96_0 : W := ⟨0x4107d000, 0x7fc0000007fc0000007ffffff, 0x1c0e070381c0e070381c0e07, 0x7e00000007e00000007e3f1f8, 0x7e00e0703fe00e0703fe3f1f8, 0x0, 0x0, 0x0⟩
+private def packedWord29edbf95ca96_1 : W := ⟨0x3d000, 0x3ffff, 0x1c0e070381c0e070381c0e07, 0x3f1f8, 0x1c0e070381c0e070381ff1f8, 0x40000000000000, 0x0, 0x40000000000000⟩
+private def packedWord29edbf95ca96_2 : W := ⟨0x13d104000, 0x3ffffffffc0000ff80001ff, 0xc06030180c06030180c06030, 0x39fcfe7f3c0000e780001cf, 0xc39fcfe7f3c6030e78c061cf, 0x40000000000, 0x0, 0x40000000000⟩
+private def packedWord29edbf95ca96_3 : W := ⟨0x410410000, 0x1ff00003fe00, 0x2412090482412090482412090, 0x16f00002de00, 0x241209048241216f48242de90, 0x1000000040000, 0x0, 0x1000000040000⟩
+private def packedWord29edbf95ca96_4 : W := ⟨0x820820000, 0x3fe0000003fe00000000000, 0x4120904824120904824120904, 0x1f60000001f600000000000, 0x411f70482411f704824120904, 0x40000001, 0x0, 0x40000001⟩
+private def packedWord29edbf95ca96_5 : W := ⟨0xf40000000, 0x7fc0000000000000000000000, 0x783c1e0f0783c1e0f0783c1e0, 0x7c0000000000000000000000, 0x7fc1e0f0783c1e0f0783c1e0, 0x1001000001, 0x0, 0x1001000001⟩
+private def packedWord29edbf95ca96_6 : W := ⟨0x41041000, 0x7fc0000007fc0000007fc0000, 0x40201008040201008040201, 0x7f80000007f80000007f80000, 0x7f8020100ff8020100ff80201, 0x1000040, 0x0, 0x1000040⟩
+private def packedWord29edbf95ca96_7 : W := ⟨0x13d13d000, 0x3ffffffffc0000ff803ffff, 0xdc6e371b8dc6e371b8dc6e37, 0x391c8e47200000e400391c8, 0xdf91c8e47206e37e40df91c8, 0x0, 0x0, 0x0⟩
+private def packedWord29edbf95ca96_8 : W := ⟨0x41043d000, 0x1ff00003ffff, 0x25d2e974ba5d2e974ba5d2e97, 0x16800002d168, 0x25d2e974ba5d2f684ba5ed168, 0x0, 0x0, 0x0⟩
+private def packedWord29edbf95ca96_9 : W := ⟨0x82083d000, 0x3fe0000003fe0000003ffff, 0x41e0f0783c1e0f0783c1e0f07, 0x1f00000001f00000001f0f8, 0x41df10783c1df10783c1df0f8, 0x0, 0x0, 0x0⟩
+private def packedWord29edbf95ca96_10 : W := ⟨0xf4003d000, 0x7fc000000000000000003ffff, 0x79fcfe7f3f9fcfe7f3f9fcfe7, 0x600000000000000000003018, 0x63cfe7f3f9fcfe7f3f9c3018, 0x0, 0x0, 0x0⟩
+private def packedWord29edbf95ca96_11 : W := ⟨0x17d145000, 0x7ffffffffffc0000ffffc01ff, 0xc46231188c46231188c46231, 0x73b9dcee77380000e773801ce, 0x73b9dcee77386231e773863ce, 0x0, 0x0, 0x0⟩
+private def packedWord29edbf95ca96_12 : W := ⟨0x451451000, 0x7fc0000007fc01ff007fffe00, 0x245229148a45229148a452291, 0x5b80000005b8016e005badc00, 0x5b9229148db9236e48dbadc91, 0x0, 0x0, 0x0⟩
+private def packedWord29edbf95ca96_13 : W := ⟨0x861861000, 0x7fffe00007fffe00007fc0000, 0x4160b0582c160b0582c160b05, 0x3e9f400003e9f400003e80000, 0x3e9f50582be9f50582bea0b05, 0x0, 0x0, 0x0⟩
+private def packedWord29edbf95ca96_14 : W := ⟨0xf41041000, 0x7fc0000007fc0000007fc0000, 0x787c3e1f0f87c3e1f0f87c3e1, 0x780000000780000000780000, 0x7bc3e1f087bc3e1f087bc3e1, 0x1000000, 0x0, 0x1000000⟩
+private def packedWord29edbf95ca96_15 : W := ⟨0x53d514000, 0x3ffffffffc01ffff803ffff, 0x2c160b0582c160b0582c160b0, 0x29f4fa7d3c014fa78029f4f, 0x2c29f4fa7d3d614fa7ac29f4f, 0x0, 0x0, 0x0⟩
+private def packedWord29edbf95ca96_16 : W := ⟨0x93d924000, 0x3ffffffffffe00ff80001ff, 0x4d269349a4d269349a4d26934, 0x196cb65b2d96006580000cb, 0x4d196cb65b2d973465cd268cb, 0x0, 0x0, 0x0⟩
+private def packedWord29edbf95ca96_17 : W := ⟨0xf7d104000, 0x7ffffffffffc0000ff80001ff, 0x7c3e1f0f87c3e1f0f87c3e1f0, 0x3c1e0f0783c000007800000f, 0x3c1e0f0783fe1f007fc3e00f, 0x0, 0x0, 0x0⟩
+private def packedWord29edbf95ca96_18 : W := ⟨0xc30c30000, 0x3fe0000003ffff00003fe00, 0x6532994ca6532994ca6532994, 0xd60000000d66b00000d600, 0x650d794ca650d66bca650d794, 0x0, 0x0, 0x0⟩
+private def packedWord29edbf95ca96_19 : W := ⟨0xf50410000, 0x7fc00000000001ff00003fe00, 0x7c3e1f0f87c3e1f0f87c3e1f0, 0x3c000000000000f000001e00, 0x3fe1f0f87c3e00ff87c01ff0, 0x0, 0x0, 0x0⟩
+private def packedWord29edbf95ca96_20 : W := ⟨0xf60820000, 0x7fffe0000003fe00000000000, 0x793c9e4f2793c9e4f2793c9e4, 0x6c3600000003600000000000, 0x6c37e4f279037e4f2793c9e4, 0x1, 0x0, 0x1⟩
+private def packedWord29edbf95ca96_21 : W := ⟨0xf7df40000, 0x7fffffffffffffffffffc0000, 0x7e3f1f8fc7e3f1f8fc7e3f1f8, 0x1c0e070381c0e070381c0000, 0x1c0e070381c0e070381ff1f8, 0x0, 0x40000000000000, 0x40000000000000⟩
+private def packedWord29edbf95ca96_22 : W := ⟨0xf3cf3c000, 0x3ffffff803ffffff803ffff, 0x7fbfdfeff7fbfdfeff7fbfdfe, 0x201008000201008000201, 0x7f8020100ff8020100ff80201, 0x0, 0x1000040, 0x1000040⟩
+private def packedWord29edbf95ca96_23 : W := ⟨0xe40e79000, 0x7fc000000003ffff007fffe00, 0x73f9fcfe7f3f9fcfe7f3f9fcf, 0xc00000000006030000c06000, 0xc39fcfe7f3c6030e78c061cf, 0x0, 0x40000000000, 0x40000000000⟩
+private def packedWord29edbf95ca96_24 : W := ⟨0xb6db6d000, 0x7ffffffffffffe00ffffc01ff, 0x5bedf6fb7dbedf6fb7dbedf6f, 0x2412090482412000482400090, 0x241209048241216f48242de90, 0x0, 0x1000000040000, 0x1000000040000⟩
+private def packedWord29edbf95ca96_25 : W := ⟨0x75d75d000, 0x7fc01ffffffc01fffffffffff, 0x3edf6fb7dbedf6fb7dbedf6fb, 0x4100104824100104824120904, 0x411f70482411f704824120904, 0x0, 0x40000001, 0x40000001⟩
+private def packedWord29edbf95ca96_26 : W := ⟨0x3df7d000, 0x3ffffffffffffffffffffff, 0x7c3e1f0f87c3e1f0f87c3e1f, 0x3c1e0f0783c1e0f0783c1e0, 0x7fc1e0f0783c1e0f0783c1e0, 0x0, 0x1001000001, 0x1001000001⟩
+def bool29edbf95ca96B (s : St) := !noptF 66537902080 1842692096 64695209984 0x7ffffffffffffffffffffffff 0x820820820820820 9 1 s.ls s.pz s.ws
+def s29edbf95ca96B0 : St := ⟨0x4107d000, 0x861861861861861, [packedWord29edbf95ca96_0, packedWord29edbf95ca96_1, packedWord29edbf95ca96_2, packedWord29edbf95ca96_3, packedWord29edbf95ca96_4, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B1 : St := ⟨0x4107d000, 0x861861860861821, [packedWord29edbf95ca96_0, packedWord29edbf95ca96_1, packedWord29edbf95ca96_6, packedWord29edbf95ca96_2, packedWord29edbf95ca96_3, packedWord29edbf95ca96_4, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B2 : St := ⟨0x13d13d000, 0x8a1821861861861, [packedWord29edbf95ca96_7, packedWord29edbf95ca96_2, packedWord29edbf95ca96_6, packedWord29edbf95ca96_3, packedWord29edbf95ca96_4, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B3 : St := ⟨0x13d13d000, 0x861821861861861, [packedWord29edbf95ca96_7, packedWord29edbf95ca96_1, packedWord29edbf95ca96_2, packedWord29edbf95ca96_6, packedWord29edbf95ca96_3, packedWord29edbf95ca96_4, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B4 : St := ⟨0x41043d000, 0x8a0861861821861, [packedWord29edbf95ca96_8, packedWord29edbf95ca96_3, packedWord29edbf95ca96_6, packedWord29edbf95ca96_2, packedWord29edbf95ca96_4, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B5 : St := ⟨0x41043d000, 0x860861861821861, [packedWord29edbf95ca96_8, packedWord29edbf95ca96_1, packedWord29edbf95ca96_3, packedWord29edbf95ca96_6, packedWord29edbf95ca96_2, packedWord29edbf95ca96_4, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B6 : St := ⟨0x82083d000, 0x861861861861861, [packedWord29edbf95ca96_9, packedWord29edbf95ca96_1, packedWord29edbf95ca96_6, packedWord29edbf95ca96_2, packedWord29edbf95ca96_3, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B7 : St := ⟨0x82083d000, 0x861861821861860, [packedWord29edbf95ca96_9, packedWord29edbf95ca96_1, packedWord29edbf95ca96_4, packedWord29edbf95ca96_6, packedWord29edbf95ca96_2, packedWord29edbf95ca96_3, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B8 : St := ⟨0xf4003d000, 0x861861861861861, [packedWord29edbf95ca96_10, packedWord29edbf95ca96_1, packedWord29edbf95ca96_6, packedWord29edbf95ca96_2, packedWord29edbf95ca96_3, packedWord29edbf95ca96_4]⟩
+def s29edbf95ca96B9 : St := ⟨0xf4003d000, 0x8a1860860861860, [packedWord29edbf95ca96_10, packedWord29edbf95ca96_5, packedWord29edbf95ca96_6, packedWord29edbf95ca96_2, packedWord29edbf95ca96_3, packedWord29edbf95ca96_4]⟩
+def s29edbf95ca96B10 : St := ⟨0xf4003d000, 0x861860860861860, [packedWord29edbf95ca96_10, packedWord29edbf95ca96_1, packedWord29edbf95ca96_5, packedWord29edbf95ca96_6, packedWord29edbf95ca96_2, packedWord29edbf95ca96_3, packedWord29edbf95ca96_4]⟩
+def s29edbf95ca96B11 : St := ⟨0x17d145000, 0x8a1861860861821, [packedWord29edbf95ca96_11, packedWord29edbf95ca96_6, packedWord29edbf95ca96_1, packedWord29edbf95ca96_3, packedWord29edbf95ca96_4, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B12 : St := ⟨0x17d145000, 0x8a1821861861861, [packedWord29edbf95ca96_11, packedWord29edbf95ca96_2, packedWord29edbf95ca96_1, packedWord29edbf95ca96_3, packedWord29edbf95ca96_4, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B13 : St := ⟨0x17d145000, 0x8a1821860861821, [packedWord29edbf95ca96_11, packedWord29edbf95ca96_6, packedWord29edbf95ca96_2, packedWord29edbf95ca96_1, packedWord29edbf95ca96_3, packedWord29edbf95ca96_4, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B14 : St := ⟨0x451451000, 0x8a1861860861821, [packedWord29edbf95ca96_12, packedWord29edbf95ca96_6, packedWord29edbf95ca96_1, packedWord29edbf95ca96_2, packedWord29edbf95ca96_4, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B15 : St := ⟨0x451451000, 0x8a0861861821861, [packedWord29edbf95ca96_12, packedWord29edbf95ca96_3, packedWord29edbf95ca96_1, packedWord29edbf95ca96_2, packedWord29edbf95ca96_4, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B16 : St := ⟨0x451451000, 0x8a0861860821821, [packedWord29edbf95ca96_12, packedWord29edbf95ca96_6, packedWord29edbf95ca96_3, packedWord29edbf95ca96_1, packedWord29edbf95ca96_2, packedWord29edbf95ca96_4, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B17 : St := ⟨0x861861000, 0x8a1861860861821, [packedWord29edbf95ca96_13, packedWord29edbf95ca96_6, packedWord29edbf95ca96_1, packedWord29edbf95ca96_2, packedWord29edbf95ca96_3, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B18 : St := ⟨0x861861000, 0x8a1861821861860, [packedWord29edbf95ca96_13, packedWord29edbf95ca96_4, packedWord29edbf95ca96_1, packedWord29edbf95ca96_2, packedWord29edbf95ca96_3, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B19 : St := ⟨0x861861000, 0x8a1861820861820, [packedWord29edbf95ca96_13, packedWord29edbf95ca96_6, packedWord29edbf95ca96_4, packedWord29edbf95ca96_1, packedWord29edbf95ca96_2, packedWord29edbf95ca96_3, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B20 : St := ⟨0xf41041000, 0x8a1861860861821, [packedWord29edbf95ca96_14, packedWord29edbf95ca96_6, packedWord29edbf95ca96_1, packedWord29edbf95ca96_2, packedWord29edbf95ca96_3, packedWord29edbf95ca96_4]⟩
+def s29edbf95ca96B21 : St := ⟨0x53d514000, 0x8a0821861821861, [packedWord29edbf95ca96_15, packedWord29edbf95ca96_2, packedWord29edbf95ca96_3, packedWord29edbf95ca96_1, packedWord29edbf95ca96_6, packedWord29edbf95ca96_4, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B22 : St := ⟨0x93d924000, 0x8a1821861861861, [packedWord29edbf95ca96_16, packedWord29edbf95ca96_2, packedWord29edbf95ca96_1, packedWord29edbf95ca96_6, packedWord29edbf95ca96_3, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B23 : St := ⟨0x93d924000, 0x8a1861821861860, [packedWord29edbf95ca96_16, packedWord29edbf95ca96_4, packedWord29edbf95ca96_1, packedWord29edbf95ca96_6, packedWord29edbf95ca96_3, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B24 : St := ⟨0x93d924000, 0x8a1821821861860, [packedWord29edbf95ca96_16, packedWord29edbf95ca96_2, packedWord29edbf95ca96_4, packedWord29edbf95ca96_1, packedWord29edbf95ca96_6, packedWord29edbf95ca96_3, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B25 : St := ⟨0xf7d104000, 0x8a1860860861860, [packedWord29edbf95ca96_17, packedWord29edbf95ca96_5, packedWord29edbf95ca96_1, packedWord29edbf95ca96_6, packedWord29edbf95ca96_3, packedWord29edbf95ca96_4]⟩
+def s29edbf95ca96B26 : St := ⟨0xf7d104000, 0x8a1820860861860, [packedWord29edbf95ca96_17, packedWord29edbf95ca96_2, packedWord29edbf95ca96_5, packedWord29edbf95ca96_1, packedWord29edbf95ca96_6, packedWord29edbf95ca96_3, packedWord29edbf95ca96_4]⟩
+def s29edbf95ca96B27 : St := ⟨0xc30c30000, 0x8a0861861821861, [packedWord29edbf95ca96_18, packedWord29edbf95ca96_3, packedWord29edbf95ca96_1, packedWord29edbf95ca96_6, packedWord29edbf95ca96_2, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B28 : St := ⟨0xc30c30000, 0x8a1861821861860, [packedWord29edbf95ca96_18, packedWord29edbf95ca96_4, packedWord29edbf95ca96_1, packedWord29edbf95ca96_6, packedWord29edbf95ca96_2, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B29 : St := ⟨0xc30c30000, 0x8a0861821821860, [packedWord29edbf95ca96_18, packedWord29edbf95ca96_3, packedWord29edbf95ca96_4, packedWord29edbf95ca96_1, packedWord29edbf95ca96_6, packedWord29edbf95ca96_2, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96B30 : St := ⟨0xf50410000, 0x8a1860860861860, [packedWord29edbf95ca96_19, packedWord29edbf95ca96_5, packedWord29edbf95ca96_1, packedWord29edbf95ca96_6, packedWord29edbf95ca96_2, packedWord29edbf95ca96_4]⟩
+def s29edbf95ca96B31 : St := ⟨0xf50410000, 0x8a0860860821860, [packedWord29edbf95ca96_19, packedWord29edbf95ca96_3, packedWord29edbf95ca96_5, packedWord29edbf95ca96_1, packedWord29edbf95ca96_6, packedWord29edbf95ca96_2, packedWord29edbf95ca96_4]⟩
+def s29edbf95ca96B32 : St := ⟨0xf60820000, 0x8a1860860861860, [packedWord29edbf95ca96_20, packedWord29edbf95ca96_5, packedWord29edbf95ca96_1, packedWord29edbf95ca96_6, packedWord29edbf95ca96_2, packedWord29edbf95ca96_3]⟩
+theorem equal29edbf95ca96B : child29edbf95ca96B = [s29edbf95ca96B0, s29edbf95ca96B1, s29edbf95ca96B2, s29edbf95ca96B3, s29edbf95ca96B4, s29edbf95ca96B5, s29edbf95ca96B6, s29edbf95ca96B7, s29edbf95ca96B8, s29edbf95ca96B9, s29edbf95ca96B10, s29edbf95ca96B11, s29edbf95ca96B12, s29edbf95ca96B13, s29edbf95ca96B14, s29edbf95ca96B15, s29edbf95ca96B16, s29edbf95ca96B17, s29edbf95ca96B18, s29edbf95ca96B19, s29edbf95ca96B20, s29edbf95ca96B21, s29edbf95ca96B22, s29edbf95ca96B23, s29edbf95ca96B24, s29edbf95ca96B25, s29edbf95ca96B26, s29edbf95ca96B27, s29edbf95ca96B28, s29edbf95ca96B29, s29edbf95ca96B30, s29edbf95ca96B31, s29edbf95ca96B32] := by decide +kernel
+def bool29edbf95ca96U (s : St) := !noptF 66537902080 1842692096 64695209984 0x7ffffffffffffffffffffffff 0x820820820820820 9 0 s.ls s.pz s.ws
+def s29edbf95ca96U0 : St := ⟨0xf7df40000, 0x861861861861861, [packedWord29edbf95ca96_21, packedWord29edbf95ca96_6, packedWord29edbf95ca96_2, packedWord29edbf95ca96_3, packedWord29edbf95ca96_4, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96U1 : St := ⟨0xf7df40000, 0x821861861861861, [packedWord29edbf95ca96_21, packedWord29edbf95ca96_1, packedWord29edbf95ca96_6, packedWord29edbf95ca96_2, packedWord29edbf95ca96_3, packedWord29edbf95ca96_4, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96U2 : St := ⟨0xf3cf3c000, 0x8a1861860861821, [packedWord29edbf95ca96_22, packedWord29edbf95ca96_1, packedWord29edbf95ca96_2, packedWord29edbf95ca96_3, packedWord29edbf95ca96_4, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96U3 : St := ⟨0xe40e79000, 0x8a1821861861861, [packedWord29edbf95ca96_23, packedWord29edbf95ca96_1, packedWord29edbf95ca96_6, packedWord29edbf95ca96_3, packedWord29edbf95ca96_4, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96U4 : St := ⟨0xb6db6d000, 0x8a0861861821861, [packedWord29edbf95ca96_24, packedWord29edbf95ca96_1, packedWord29edbf95ca96_6, packedWord29edbf95ca96_2, packedWord29edbf95ca96_4, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96U5 : St := ⟨0x75d75d000, 0x8a1861821861860, [packedWord29edbf95ca96_25, packedWord29edbf95ca96_1, packedWord29edbf95ca96_6, packedWord29edbf95ca96_2, packedWord29edbf95ca96_3, packedWord29edbf95ca96_5]⟩
+def s29edbf95ca96U6 : St := ⟨0x3df7d000, 0x8a1860860861860, [packedWord29edbf95ca96_26, packedWord29edbf95ca96_1, packedWord29edbf95ca96_6, packedWord29edbf95ca96_2, packedWord29edbf95ca96_3, packedWord29edbf95ca96_4]⟩
+theorem equal29edbf95ca96U : child29edbf95ca96U = [s29edbf95ca96U0, s29edbf95ca96U1, s29edbf95ca96U2, s29edbf95ca96U3, s29edbf95ca96U4, s29edbf95ca96U5, s29edbf95ca96U6] := by decide +kernel
+end PEqualNP.Outside.V_meta_124687__k15

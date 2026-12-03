@@ -11,7 +11,7 @@ trap 'exit 1' HUP INT TERM
 export LEAN_PATH="$build:$base"
 cd "$source"
 if [ "$#" -eq 0 ]; then
-  set -- Bounds RootLedger CheckedSignedBranch GridCornerApplication GridRootSplit CircuitSupportLedger GridRuntimeRoots GridExceptions RemainingMoves SampledCofactors
+  set -- Bounds RootLedger CheckedSignedBranch GridCornerApplication GridRootSplit CircuitSupportLedger GridRuntimeRoots GridExceptions RemainingMoves SampledCofactors ProjectionFinderExample OneHotRestriction ProductRestrictionExample
 fi
 python3 - "$build/modules.txt" "$@" <<'PYTHON'
 from pathlib import Path
