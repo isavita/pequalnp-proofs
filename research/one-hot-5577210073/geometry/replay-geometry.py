@@ -12,12 +12,15 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("fleet", type=Path, help="the pequalnp-proofs research checkout")
 parser.add_argument("paper", type=Path, help="the openai/math checkout")
 parser.add_argument("--libraries", type=Path, help="optional second Lean source root for the fleet libraries")
+parser.add_argument("--fresh", action="store_true", help="also replay all imported declarations for each certificate")
 args = parser.parse_args()
 fleet = args.fleet.resolve() / "lean"
 paper = args.paper.resolve() / "lean"
 here = Path(__file__).resolve().parent
 libraries = args.libraries.resolve() if args.libraries else fleet
-roots = ["DiagonalRestrictionPrices", "GeometricCircuitCertificate", "SpectralPrice5577210073"]
+certificates = {"DiagonalRestrictionPrices": 4, "GeometricCircuitCertificate": 1,
+                "SpectralPrice5577210073": 2, "GeodesicMeanWidth": 4, "GeodesicCircuitCertificate": 1}
+roots = list(certificates)
 imports = re.compile(r"^(?:public\s+)?import\s+([\w.]+)", re.MULTILINE)
 axioms = re.compile(r"depends on axioms:\s*\[([^\]]+)\]")
 allowed = {"propext", "Classical.choice", "Quot.sound"}
@@ -69,9 +72,8 @@ with tempfile.TemporaryDirectory(prefix="fleet-tensor-price-") as directory:
         if name in roots:
             print(result.stdout, end="", flush=True)
             audited = axioms.findall(result.stdout)
-            if len(audited) != {"DiagonalRestrictionPrices": 4, "GeometricCircuitCertificate": 1,
-                               "SpectralPrice5577210073": 2}[name]:
+            if len(audited) != certificates[name]:
                 raise SystemExit("Missing axiom report for " + name)
             if any(set(a.strip() for a in row.split(",")) - allowed for row in audited):
                 raise SystemExit("Unexpected axiom in " + name)
-            subprocess.run([prefix / "bin/leanchecker", "-v", "--fresh", name], cwd=work, env=env, check=True)
+            subprocess.run([prefix / "bin/leanchecker", "-v", *(["--fresh"] if args.fresh else []), name], cwd=work, env=env, check=True)

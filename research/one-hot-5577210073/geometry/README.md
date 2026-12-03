@@ -8,6 +8,8 @@ For the six-by-six desk table 5577210073, each choice of sign contains a perfect
 
 The paper identifies the shared-bit coefficient on Euclidean flats with normalized mean width in Theorem 5.3. Its tensor restriction order and normalized spectra supply the geometric half of the combined certificate. [Manuscript and LaTeX sources](https://github.com/openai/math/tree/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026).
 
+For any finite nonempty set of recipients on an isometric copy of the real line, the shared-bit price is the distance between the extreme sites. The proof adds sites in order, using the transport inequality for an upper bound and the two extreme sites for the lower bound. The Gaussian support function gives precisely that length as the normalized mean width. The circuit theorem therefore works for arbitrarily many recipients on the line in any ambient spectral space. [Shared-bit and mean-width identities](GeodesicMeanWidth.lean). [Mean-width circuit certificate](GeodesicCircuitCertificate.lean). [Manuscript, Theorem 5.3, page 25](https://raw.githubusercontent.com/openai/math/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/paper.pdf#page=25).
+
 ## Replay
 
 Use this research branch of `pequalnp-proofs` with its pinned Lean 4.36 mathlib dependencies available, and an `openai/math` checkout at `3344da59991ed94f9ba711217b29c1d760badfa6`. Run the following from the research checkout.
@@ -16,4 +18,4 @@ Use this research branch of `pequalnp-proofs` with its pinned Lean 4.36 mathlib 
 python3 research/one-hot-5577210073/geometry/replay-geometry.py . /path/to/openai-math
 ```
 
-The script compiles the referenced source modules in a fresh directory and independently replays all three certificates with `leanchecker`. It checks the reported axioms for every displayed theorem. The included compatibility patch makes the real coercions explicit in one proof from the paper's Lean 4.34.1 sources. The script applies it to a temporary copy. [Compatibility patch](lean-4.36.patch).
+The script compiles the referenced source modules in a fresh directory and independently replays all five certificate modules with `leanchecker`. The optional `--fresh` flag also replays the imported declarations for each module. The script checks the reported axioms for every displayed theorem. The included compatibility patch makes the real coercions explicit in one proof from the paper's Lean 4.34.1 sources. The script applies it to a temporary copy. [Compatibility patch](lean-4.36.patch).
