@@ -1,0 +1,15 @@
+import InversionLower
+
+namespace SixInput128114
+open SynthesisBounds
+
+def trace_ffff000000000000_5_0 : List Nat := [0x840861840965940, 0x9638c0961840865, 0x800863800860800, 0x962880863840960, 0x880862800963800, 0x862800860800962, 0x8c0862840960800, 0x863800962800963, 0x800822800865840, 0x862800825]
+def trace_ffff000000000000_5 : List Nat := trace_ffff000000000000_5_0
+
+set_option maxRecDepth 131072 in
+set_option maxHeartbeats 0 in
+lemma f_ffff000000000000_5 : LowU true 0xffff000000000000 target 5 :=
+  prove_lowU_T true true 0xffff000000000000 target 0xaeec000000000000 [48, 49, 52, 56, 60, 62] [0x1000000000000, 0x2000000000000, 0x10000000000000, 0x100000000000000, 0x1000000000000000, 0x4000000000000000] [] [] 4 trace_ffff000000000000_5
+    (by decide +kernel) (by decide +kernel) True.intro (by decide +kernel)
+
+end SixInput128114
