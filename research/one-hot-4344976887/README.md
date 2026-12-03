@@ -10,12 +10,14 @@
 
 [MatrixProductLift](MatrixProductLift.lean) applies that lower bound to any active second table. One ordinary copy followed by `t` ordinary or complemented copies needs at least `2 * 6^(t+1) + 4` gates. Two copies, including at least one ordinary factor, therefore need at least 76 gates with one input wire per row tuple and per column tuple.
 
+[MonotoneFactorTransfer](../../lean/PEqualNP/Library/MonotoneFactorTransfer.lean) accepts a finite family of different tables and a chosen coordinate. Its lower bound applies to the entire product for any ordering of the tuple wires. [SignedProductBounds](SignedProductBounds.lean) specializes the formula to any finite index set of ordinary and complemented copies. An ordinary copy at any site gives `2 * 6^|I| + 4` gates.
+
 ## Replay
 
 The sources were checked against upstream commit `3b873a75988f9660f3e354dd7c7a23b805839770` with the pinned Lean toolchain. From `lean/`, run the following commands in a shell. The product transfer and its concrete application can be checked independently of the earlier proof for circuits with one NOT.
 
 ```sh
-lake build PEqualNP.Library.Matrix4344976887Products PEqualNP.Library.MonotoneSubmatrix
+lake build PEqualNP.Library.Matrix4344976887Products PEqualNP.Library.MonotoneFactorTransfer
 lean_project="$PWD"
 proof_dir="$(cd ../research/one-hot-4344976887 && pwd)"
 export LEAN_PATH="$proof_dir:$(lake env printenv LEAN_PATH)"
@@ -24,6 +26,8 @@ lean -j1 -s 131072 -o MonotoneLower16.olean MonotoneLower16.lean
 leanchecker -v MonotoneLower16
 lean -o MatrixProductLift.olean MatrixProductLift.lean
 leanchecker -v MatrixProductLift
+lean -o SignedProductBounds.olean SignedProductBounds.lean
+leanchecker -v SignedProductBounds
 ```
 
 To replay the combined single-copy statement, build its witness dependency and run the following commands in the same shell.
