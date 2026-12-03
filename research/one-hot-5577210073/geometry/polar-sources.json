@@ -1,0 +1,63 @@
+{
+  "description": "Only the Gaussian polar-coordinate declarations used by AngularWidth are assembled here. Source line numbers are one-based and inclusive. Header and section commands keep the original declarations in their namespaces.",
+  "sources": {
+    "OAI/Probability/Perceptron/Model.lean": "b750cea682a5dfff93ec79fdd6751ddd2575ecee1396032c52923eefcabe1941",
+    "OAI/Probability/Perceptron/Pressure/FiniteTerminal.lean": "6b7aa139ac247391798f2ea9d0e4be9233ebc422316d0191d94684711e4613c7",
+    "OAI/Probability/Perceptron/Variational/NormSquareBand.lean": "3d9496afad786b59f02a7fe95609d1a723364bca65bfbef4054e9b4156d0f033",
+    "OAI/Probability/Perceptron/Sphere/SphereBridge.lean": "17a1ee764887ddbcea64e073ce8a84b1ea7f34ba7a6109e5ff10f363522a1213",
+    "OAI/Probability/Perceptron/Sphere/SphereHeat.lean": "e22d864e8ac629ca08c896d73fa6a338a421147bf4eb42fbed879bad1b214ffe",
+    "OAI/Probability/Perceptron/Sphere/GaussianPolar.lean": "be1bd78d69d95aa4c209fd738a665507e738fa68b9e2aec590d7a9e1f38b4bc7"
+  },
+  "chunks": [
+    {
+      "text": "import OAI.Probability.Perceptron.Variational.Trial\n\n\n\n"
+    },
+    {
+      "source": "OAI/Probability/Perceptron/Pressure/FiniteTerminal.lean",
+      "first": 5,
+      "last": 8
+    },
+    {
+      "text": "open MeasureTheory ProbabilityTheory Set Filter Metric\n\nopen scoped Topology ENNReal NNReal RealInnerProductSpace\n\nnamespace SphericalPerceptronFreeEnergy\n\n"
+    },
+    {
+      "source": "OAI/Probability/Perceptron/Pressure/FiniteTerminal.lean",
+      "first": 342,
+      "last": 395
+    },
+    {
+      "source": "OAI/Probability/Perceptron/Variational/NormSquareBand.lean",
+      "first": 271,
+      "last": 323
+    },
+    {
+      "source": "OAI/Probability/Perceptron/Variational/NormSquareBand.lean",
+      "first": 335,
+      "last": 347
+    },
+    {
+      "text": "end Polar\n\n"
+    },
+    {
+      "source": "OAI/Probability/Perceptron/Sphere/SphereBridge.lean",
+      "first": 215,
+      "last": 246
+    },
+    {
+      "source": "OAI/Probability/Perceptron/Sphere/SphereHeat.lean",
+      "first": 58,
+      "last": 70
+    },
+    {
+      "source": "OAI/Probability/Perceptron/Sphere/GaussianPolar.lean",
+      "first": 12,
+      "last": 73
+    },
+    {
+      "source": "OAI/Probability/Perceptron/Model.lean",
+      "first": 97,
+      "last": 101
+    }
+  ],
+  "sha256": "c6db691f8eba32d21d1b8ce34ad4d58c53657d60581ef0ddba6c303eaab605c9"
+}

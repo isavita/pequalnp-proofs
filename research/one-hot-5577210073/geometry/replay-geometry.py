@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Check the geometric certificates in a temporary directory using the fleet's pinned environment."""
 import argparse
+import functools
+import hashlib
+import json
 import os
 import re
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -13,14 +15,18 @@ parser.add_argument("fleet", type=Path, help="the pequalnp-proofs research check
 parser.add_argument("paper", type=Path, help="the openai/math checkout")
 parser.add_argument("--libraries", type=Path, help="optional second Lean source root for the fleet libraries")
 parser.add_argument("--fresh", action="store_true", help="also replay all imported declarations for each certificate")
+parser.add_argument("--module", action="append", help="replay one named certificate module, repeatable")
 args = parser.parse_args()
 fleet = args.fleet.resolve() / "lean"
 paper = args.paper.resolve() / "lean"
 here = Path(__file__).resolve().parent
 libraries = args.libraries.resolve() if args.libraries else fleet
 certificates = {"DiagonalRestrictionPrices": 4, "GeometricCircuitCertificate": 1,
-                "SpectralPrice5577210073": 2, "GeodesicMeanWidth": 4, "GeodesicCircuitCertificate": 1}
-roots = list(certificates)
+                "SpectralPrice5577210073": 2, "GeodesicMeanWidth": 4, "GeodesicCircuitCertificate": 1,
+                "EuclideanMeanWidthCircuit": 3}
+roots = args.module or list(certificates)
+if set(roots) - certificates.keys():
+    parser.error("unknown certificate module")
 imports = re.compile(r"^(?:public\s+)?import\s+([\w.]+)", re.MULTILINE)
 axioms = re.compile(r"depends on axioms:\s*\[([^\]]+)\]")
 allowed = {"propext", "Classical.choice", "Quot.sound"}
@@ -37,12 +43,30 @@ def source(name):
         return local if local.exists() else fleet / relative
     return here / relative
 
+@functools.lru_cache(maxsize=None)
+def source_text(name):
+    if name != "OAI.Probability.Perceptron.Sphere.GaussianPolar":
+        return source(name).read_text()
+    recipe = json.loads((here / "polar-sources.json").read_text())
+    ingredients = {}
+    for filename, expected in recipe["sources"].items():
+        data = (paper / filename).read_bytes()
+        if hashlib.sha256(data).hexdigest() != expected:
+            raise SystemExit("Paper source does not match the pinned revision: " + filename)
+        ingredients[filename] = data.decode().splitlines(keepends=True)
+    assembled = "".join(chunk["text"] if "text" in chunk else
+                        "".join(ingredients[chunk["source"]][chunk["first"] - 1:chunk["last"]])
+                        for chunk in recipe["chunks"])
+    if hashlib.sha256(assembled.encode()).hexdigest() != recipe["sha256"]:
+        raise SystemExit("Gaussian polar-coordinate source assembly failed")
+    return assembled
+
 def visit(name, visited, order):
     if name in visited:
         return
     visited.add(name)
-    for dependency in imports.findall(source(name).read_text()):
-        if dependency.startswith(("OAI.", "PEqualNP.")) or dependency in roots:
+    for dependency in imports.findall(source_text(name)):
+        if dependency.startswith(("OAI.", "PEqualNP.")) or dependency in certificates:
             visit(dependency, visited, order)
     order.append(name)
 
@@ -60,9 +84,11 @@ with tempfile.TemporaryDirectory(prefix="fleet-tensor-price-") as directory:
         relative = Path(*name.split(".")).with_suffix(".lean")
         path = work / relative
         path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source(name), path)
-        if name == "OAI.LinearAlgebra.SpectralBooks.NatSpectralExponent":
-            with (here / "lean-4.36.patch").open("rb") as patch:
+        path.write_text(source_text(name))
+        patches = {"OAI.LinearAlgebra.SpectralBooks.NatSpectralExponent": "lean-4.36.patch",
+                   "OAI.LinearAlgebra.MatrixMultiplication.Tensor.ComplexTensor": "complex-tensor-4.36.patch"}
+        if name in patches:
+            with (here / patches[name]).open("rb") as patch:
                 subprocess.run(["git", "apply", "-p1", "-"], cwd=work, stdin=patch, check=True)
         print("Checking", name, flush=True)
         result = subprocess.run([prefix / "bin/lean", "-j1", "-o", relative.with_suffix(".olean"), relative],

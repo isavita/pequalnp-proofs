@@ -1,0 +1,11 @@
+--- a/OAI/LinearAlgebra/MatrixMultiplication/Tensor/ComplexTensor.lean
++++ b/OAI/LinearAlgebra/MatrixMultiplication/Tensor/ComplexTensor.lean
+@@ -294,7 +294,7 @@
+   have hclosed : IsClosed {T' : Tensor ℂ X Y Z |
+       BorderRankAtMost (Tensor.product T' S) (r * s)} :=
+     isClosed_closure.preimage (continuous_product_left S)
+-  exact closure_minimal hexact hclosed hT
++  exact closure_minimal (fun ⦃a⦄ ha => hexact a ha) hclosed hT
+ 
+ theorem BorderRankAtMost.of_degeneration [Fintype X] [Fintype Y] [Fintype Z]
+     [Fintype X'] [Fintype Y'] [Fintype Z']
