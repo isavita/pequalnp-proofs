@@ -186,22 +186,22 @@ private theorem rows {α : Type*} [Preorder α] {f : α → Bool} {d : ℕ} {a b
 open PEqualNP.CircuitLowerBounds PEqualNP.MetaComplexity PEqualNP.NotBracket
 open PEqualNP.Outside.L_clb_062_aux
 
-/-- A chain forces at least `ceil(log₂(d+1))` NOT gates for any monotone
-encoding of its inputs into Boolean wires. -/
-theorem not_count {α : Type*} [Preorder α] {f : α → Bool} {d n : ℕ} {a b : α}
-    (h : Returns f d a b) (encode : α → Fin n → Bool) (hm : Monotone encode)
-    (C : Circuit) (legal : FanInTwo C) (computes : ∀ x, C.eval (List.ofFn (encode x)) = f x) :
-    d+1 ≤ 2 ^ notCount C := by
-  obtain ⟨p,mono,_,yes,no⟩ := rows h
-  let xs (s : Fin (2*d+1)) := List.ofFn (encode (p s.val))
-  have lengths (s : Fin (2*d+1)) : (xs s).length = n := by simp [xs]
-  have rises (s : Fin (2*d)) (w : ℕ) (hw : w < n) :
+private theorem path_not_count {α : Type*} [Preorder α] {f : α → Bool} {L m n : ℕ}
+    (p : ℕ → α) (mono : Monotone p) (room : ∀ i : Fin m, 2*i.val < L)
+    (yes : ∀ i : Fin m, f (p (2*i.val)) = true)
+    (no : ∀ i : Fin m, f (p (2*i.val+1)) = false)
+    (encode : α → Fin n → Bool) (hm : Monotone encode) (C : Circuit) (legal : FanInTwo C)
+    (computes : ∀ x, C.eval (List.ofFn (encode x)) = f x) :
+    m+1 ≤ 2 ^ notCount C := by
+  let xs (s : Fin (L+1)) := List.ofFn (encode (p s.val))
+  have lengths (s : Fin (L+1)) : (xs s).length = n := by simp [xs]
+  have rises (s : Fin L) (w : ℕ) (hw : w < n) :
       (xs s.castSucc).getD w false = true → (xs s.succ).getD w false = true := by
     have step := hm (mono (Nat.le_succ s.val)) ⟨w,hw⟩
     simpa [xs,List.getD,List.getElem?_eq_getElem,hw] using Bool.le_iff_imp.mp step
   have legal' : ∀ g ∈ C.gates, (g.op = .and ∨ g.op = .or ∨ g.op = .not) ∧ g.inputs.length ≤ 2 := legal
   have bound := markov_drops_bound xs lengths rises C.gates legal'
-  let times (i : Fin d) : Fin (2*d) := ⟨2*i.val,by omega⟩
+  let times (i : Fin m) : Fin L := ⟨2*i.val,room i⟩
   have inj : Function.Injective times := by
     intro i j h
     exact Fin.ext (by have e := congrArg Fin.val h; change 2*i.val=2*j.val at e; omega)
@@ -209,9 +209,9 @@ theorem not_count {α : Type*} [Preorder α] {f : α → Bool} {d n : ℕ} {a b 
     intro k mem
     obtain ⟨i,_,rfl⟩ := Finset.mem_image.mp mem
     have y : C.eval (xs (times i).castSucc) = true :=
-      (computes (p (2*i.val))).trans (yes i.val (by omega))
+      (computes (p (2*i.val))).trans (yes i)
     have z : C.eval (xs (times i).succ) = false :=
-      (computes (p (2*i.val+1))).trans (no i.val i.isLt)
+      (computes (p (2*i.val+1))).trans (no i)
     have valid : C.output < n+C.gates.length := by
       by_contra! gone
       have off : (evalWires C.gates (xs (times i).castSucc)).length ≤ C.output := by
@@ -222,5 +222,35 @@ theorem not_count {α : Type*} [Preorder α] {f : α → Bool} {d n : ℕ} {a b 
   rw [Finset.card_image_of_injective _ inj,Finset.card_univ,Fintype.card_fin] at many
   change _ ≤ 2 ^ notCount C at bound
   omega
+
+/-- A chain forces at least `ceil(log₂(d+1))` NOT gates for any monotone
+encoding of its inputs into Boolean wires. -/
+theorem not_count {α : Type*} [Preorder α] {f : α → Bool} {d n : ℕ} {a b : α}
+    (h : Returns f d a b) (encode : α → Fin n → Bool) (hm : Monotone encode)
+    (C : Circuit) (legal : FanInTwo C) (computes : ∀ x, C.eval (List.ofFn (encode x)) = f x) :
+    d+1 ≤ 2 ^ notCount C := by
+  obtain ⟨p,mono,_,yes,no⟩ := rows h
+  exact path_not_count (L := 2*d) p mono (fun i => by omega)
+    (fun i => yes i.val (by omega)) (fun i => no i.val i.isLt) encode hm C legal computes
+
+/-- A rejection above the last accepting endpoint adds one final decrease. -/
+theorem not_count_with_last {α : Type*} [Preorder α] {f : α → Bool} {d n : ℕ} {a b c : α}
+    (h : Returns f d a b) (bc : b ≤ c) (fc : f c = false)
+    (encode : α → Fin n → Bool) (hm : Monotone encode)
+    (C : Circuit) (legal : FanInTwo C) (computes : ∀ x, C.eval (List.ofFn (encode x)) = f x) :
+    d+2 ≤ 2 ^ notCount C := by
+  obtain ⟨p,mono,cap,yes,no⟩ := rows h
+  let q (i : ℕ) := if i ≤ 2*d then p i else c
+  have rises : Monotone q := by
+    intro i j ij
+    simp only [q]
+    split_ifs <;> first | exact mono ij | exact (cap _).trans bc | exact le_rfl | omega
+  apply path_not_count (m := d+1) (L := 2*d+1) q rises (fun i => by omega) _ _ encode hm C legal computes
+  · intro i
+    simpa [q,show 2*i.val ≤ 2*d by omega] using yes i.val (by omega)
+  · intro i
+    by_cases earlier : i.val < d
+    · simpa [q,show 2*i.val+1 ≤ 2*d by omega] using no i.val earlier
+    · simpa [q,show ¬2*i.val+1 ≤ 2*d by omega] using fc
 
 end PEqualNP.Methods.RecoveredDrops

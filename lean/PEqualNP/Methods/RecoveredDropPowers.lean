@@ -56,6 +56,13 @@ private theorem weight_strict {n : ℕ} : StrictMono (fun x : Fin n → Bool => 
     simpa [support] using mem
   exact Finset.card_lt_card (lt_of_le_of_ne sub different)
 
+/-- Each recovered drop on a Boolean cube uses two strict increases in Hamming weight. -/
+theorem twice_returns_le_arity {n k : ℕ} {f : (Fin n → Bool) → Bool} {x y}
+    (h : Returns f k x y) : 2*k ≤ n := by
+  have span := rank_bound h _ weight_strict
+  have bound : (support y).card ≤ n := by simpa using Finset.card_le_univ (support y)
+  omega
+
 private theorem most_two {d : ℕ} {x y : Fin 6 → Bool} (h : Returns table d x y) : d ≤ 2 := by
   have nonzero : ∀ v : Fin 6 → Bool, table v = true → 0 < (support v).card := by decide +kernel
   have upper : (support y).card ≤ 6 := by simpa using Finset.card_le_univ (support y)
