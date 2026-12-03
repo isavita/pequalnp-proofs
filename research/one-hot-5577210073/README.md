@@ -10,17 +10,23 @@ For a list of observed signals, the library decides exactly which words can be e
 
 Of 357 explicitly listed candidate families of designated gates, 180 can realize the target with that unrestricted allowance for intervening expressions. For the remaining 177, the proof gives a restriction to at most five of the 36 cells on which every gate order fails. The single-copy bounds above count all circuit gates. [Classification with replayable witnesses](ProducerRosterFull.lean).
 
+For any one-hot table and any monotone fan-in-two circuit, the rejected cells have a rectangle cover of size at most two to the number of AND gates. The accepted cells satisfy the corresponding bound for OR gates. The construction chooses a parent once at each counted gate and allows the same gate to feed multiple later gates. For independent factors, the cover and fooling-set certificates multiply. These bounds apply to any enumeration of the product's rows and columns. [General Lean theorems](../../lean/PEqualNP/Library/MonotoneRectangleBound.lean).
+
+For this table the complement needs six rectangles. Two AND gates would give at most four. An explicit circuit with three AND gates and sixteen OR gates attains the lower bound of three ANDs. The total gate minimum is between 17 and 18. [Three-AND witness and proof](GatePrices5577210073.lean).
+
 ## Replay
 
 From `lean/` in this branch, use the pinned toolchain.
 
 ```sh
-lake build PEqualNP.Library.MonotoneSignalClosure PEqualNP.Library.TensorUnitMinorRank PEqualNP.Defs
+lake build PEqualNP.Library.MonotoneRectangleBound PEqualNP.Library.MonotoneSignalClosure PEqualNP.Library.TensorUnitMinorRank PEqualNP.Defs
 proof_dir="$(cd ../research/one-hot-5577210073 && pwd)"
 export LEAN_PATH="$proof_dir:$(lake env printenv LEAN_PATH)"
 cd "$proof_dir"
 lean -j1 -o SignedTensor5577210073.olean SignedTensor5577210073.lean
 leanchecker -v SignedTensor5577210073
+lean -j1 -o GatePrices5577210073.olean GatePrices5577210073.lean
+leanchecker -v GatePrices5577210073
 lean -j1 -o ProducerRosterFull.olean ProducerRosterFull.lean
 leanchecker -v ProducerRosterFull
 lean -j1 -o FanoutLower17.olean FanoutLower17.lean
