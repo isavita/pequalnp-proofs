@@ -14,12 +14,18 @@ For any one-hot table and any monotone fan-in-two circuit, the rejected cells ha
 
 For this table the complement needs six rectangles. Two AND gates would give at most four. An explicit circuit with three AND gates and sixteen OR gates attains the lower bound of three ANDs. The total gate minimum is between 17 and 18. [Three-AND witness and proof](GatePrices5577210073.lean).
 
+A matching of size q among the accepted cells of a one-hot table with a rejected cell forces at least q − 1 OR gates. Fix any rejected input. A certificate for its value needs at most one more input coordinate than the OR count. Each accepted matching cell changes a different eligible coordinate. Independent matchings multiply, even for different tables and arbitrary product enumerations. This adapts the paper’s use of independent tensor factors and restrictions. [Input certificates and the product theorem](../../lean/PEqualNP/Library/MonotoneInputCertificate.lean).
+
+For this table an eight-cell certificate at the rejected cell (0,2) forces seven OR gates. Each of the two signed factors has a perfect accepted matching. Every nonempty product of t signed copies therefore needs at least 6^t − 1 OR gates, including 35 for two copies. [Checked witnesses and bounds](OrBounds5577210073.lean).
+
+For candidate circuits, fixing several inputs to zero saves each OR gate directly reading one of those inputs. Cutting a circuit at all its AND gates leaves their operands and the final output jointly obtainable from the input and AND-output words within the original OR count. The library checks that budget with shared intermediate signals on any finite collection of samples. [Input restriction](../../lean/PEqualNP/Library/CircuitInputRestriction.lean). [Joint OR synthesis](../../lean/PEqualNP/Library/OrGateSynthesis.lean). [Circuit-to-search theorem](../../lean/PEqualNP/Library/CircuitOrBudget.lean).
+
 ## Replay
 
 From `lean/` in this branch, use the pinned toolchain.
 
 ```sh
-lake build PEqualNP.Library.MonotoneRectangleBound PEqualNP.Library.MonotoneSignalClosure PEqualNP.Library.TensorUnitMinorRank PEqualNP.Defs
+lake build PEqualNP.Library.CircuitOrBudget PEqualNP.Library.MonotoneInputCertificate PEqualNP.Library.MonotoneRectangleBound PEqualNP.Library.MonotoneSignalClosure PEqualNP.Library.TensorUnitMinorRank PEqualNP.Defs
 proof_dir="$(cd ../research/one-hot-5577210073 && pwd)"
 export LEAN_PATH="$proof_dir:$(lake env printenv LEAN_PATH)"
 cd "$proof_dir"
@@ -27,6 +33,8 @@ lean -j1 -o SignedTensor5577210073.olean SignedTensor5577210073.lean
 leanchecker -v SignedTensor5577210073
 lean -j1 -o GatePrices5577210073.olean GatePrices5577210073.lean
 leanchecker -v GatePrices5577210073
+lean -j1 -o OrBounds5577210073.olean OrBounds5577210073.lean
+leanchecker -v OrBounds5577210073
 lean -j1 -o ProducerRosterFull.olean ProducerRosterFull.lean
 leanchecker -v ProducerRosterFull
 lean -j1 -o FanoutLower17.olean FanoutLower17.lean
