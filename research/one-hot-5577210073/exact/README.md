@@ -15,3 +15,24 @@ python3 replay.py /path/to/pequalnp-proofs --work /path/to/empty-work-directory 
 ```
 
 The archive contains 1570 Lean source modules. Its SHA-256 is `39167298fa4d693958bc79658afabb85968910a146146db6b504154e78774083`. The script accepts `--fresh` to replay all imports of the final theorem.
+
+## Restricting a larger table
+
+Choose any six distinct rows and six distinct columns in a larger one-hot Boolean table. If the induced entries agree with table 5577210073, every monotone fan-in-two circuit for the larger table needs at least 18 gates. More precisely, add one gate to that lower bound for each OR gate reading an input outside the selected rows and columns. An OR gate touching two deleted inputs counts once. The proof allows any ordering of the selected rows and columns. [Exact-table transfer](Subtable5577210073.lean).
+
+The general restriction theorem applies between any two finite table sizes. The smaller table must have both a true and a false entry. [General theorem](../../../lean/PEqualNP/Library/OneHotSubtableRestriction.lean).
+
+To replay the example in a checkout of this research branch, first run the exact proof replay above with `--work`. Set `project` to the absolute checkout path and `build` to its completed replay directory. The commands below use the same pinned compiler and dependencies.
+
+```sh
+cd "$project/lean"
+export LEAN_PATH="$build:$(lake env printenv LEAN_PATH)"
+prefix="$(lake env lean --print-prefix)"
+cp PEqualNP/Library/CircuitInputRestriction.lean PEqualNP/Library/OneHotSubtableRestriction.lean "$build/PEqualNP/Library/"
+cp "$project/research/one-hot-5577210073/exact/Subtable5577210073.lean" "$build/"
+cd "$build"
+"$prefix/bin/lean" -j1 -o PEqualNP/Library/CircuitInputRestriction.olean PEqualNP/Library/CircuitInputRestriction.lean
+"$prefix/bin/lean" -j1 -o PEqualNP/Library/OneHotSubtableRestriction.olean PEqualNP/Library/OneHotSubtableRestriction.lean
+"$prefix/bin/lean" -j1 -o Subtable5577210073.olean Subtable5577210073.lean
+"$prefix/bin/leanchecker" -v Subtable5577210073
+```
