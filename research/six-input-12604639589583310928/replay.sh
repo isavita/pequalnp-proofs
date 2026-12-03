@@ -9,7 +9,7 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/six-input-128114.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-cp "$here"/proofs/*.lean "$here/Bounds.lean" "$work/"
+cp "$here"/proofs/*.lean "$here/Bounds.lean" "$here/Remaining.lean" "$work/"
 cd "$work"
 export LEAN_PATH="$work:$stock"
 while IFS= read -r module; do
@@ -22,3 +22,9 @@ import Bounds
 #print axioms SixInput128114.checked_range
 LEAN
 lean Audit.lean
+if [[ ${2:-} == --remaining ]]; then
+  while IFS= read -r module; do
+    lean -j1 -s 131072 -o "$module.olean" "$module.lean"
+  done < "$here/remaining-modules.txt"
+  leanchecker -v Remaining
+fi
