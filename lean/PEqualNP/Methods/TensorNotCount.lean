@@ -239,6 +239,17 @@ private theorem all_inputs_cost {t n : ℕ} (f : (Fin n → Bool) → Bool) (bas
   have lower := Finset.card_le_card includes
   simpa only [Finset.card_range, Finset.card_singleton] using lower.trans card
 
+/-- For a conjunction that depends on every input in every block, wiring those
+inputs costs binary gates in addition to the circuit's NOT gates. -/
+theorem tensor_support_not_bound {t n : ℕ} (f : (Fin n → Bool) → Bool)
+    (base : Fin n → Bool) (accept : f base = true) (essential : AllEssential f)
+    (C : Circuit) (legal : FanInTwo C)
+    (computes : ∀ blocks : Fin t → Fin n → Bool, C.eval (input blocks) = tensorAnd f blocks) :
+    t*n + notCount C ≤ C.size+1 := by
+  have support := all_inputs_cost f base accept essential C legal computes
+  have total := gate_total C
+  omega
+
 /-- For each positive number of copies, the cost of connecting their essential
 inputs adds to the forced number of inversions. -/
 theorem tensor_size_bound {n t : ℕ} (ht : 0 < t) (f : (Fin n → Bool) → Bool)
