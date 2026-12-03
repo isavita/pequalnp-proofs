@@ -1,0 +1,26 @@
+# Field characteristic and desk table 5577210073
+
+For a square Boolean incidence matrix of size `n+1`, an integer minor of size `n` with determinant +1 or −1 gives rank at least `n` in every field. The integer determinant of the whole matrix decides between the two possible ranks. The rank is `n` when the determinant maps to zero in the field and `n+1` otherwise. The product theorem accepts different factor sizes, different minors and different determinants in the same family. [Lean criterion](../../lean/PEqualNP/Library/TensorUnitMinorRank.lean).
+
+For desk table `5577210073`, the ordinary and complemented incidence matrices have integer determinants +2 and −2. Each has a five-by-five minor of determinant −1. With `t` independent copies of either sign, the incidence rank is `5^t` in characteristic two and `6^t` over every other field. With `a` ordinary and `b` complemented copies, the exact rectangle-cover number is `5^a 6^b`. The proof supplies both a cover and a fooling set in each factor. This applies the multiplicative flattening rank from §2.1 of the tensor paper. [Rank and cover proof](SignedTensor5577210073.lean). [Manuscript, page 7](https://raw.githubusercontent.com/openai/math/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Euclidean-geometry-in-the-asymptotic-spectrum-of-tensors-November-24-2026/paper.pdf#page=7).
+
+The original table has a checked 18-gate monotone circuit, and every such circuit needs at least 17 gates. Gates have fan-in at most two. Each input activates exactly one row wire and one column wire. The circuit uses three initial row-column unions. The fanout lower bound adapts the upstream finite cut checker credited in its source. [Checked interval](Bounds17To18.lean). [18-gate circuit](Upper18.lean). [Lower bound](FanoutLower17.lean).
+
+## Replay
+
+From `lean/` in this branch, use the pinned toolchain.
+
+```sh
+lake build PEqualNP.Library.TensorUnitMinorRank PEqualNP.Defs
+proof_dir="$(cd ../research/one-hot-5577210073 && pwd)"
+export LEAN_PATH="$proof_dir:$(lake env printenv LEAN_PATH)"
+cd "$proof_dir"
+lean -j1 -o SignedTensor5577210073.olean SignedTensor5577210073.lean
+leanchecker -v SignedTensor5577210073
+lean -j1 -o FanoutLower17.olean FanoutLower17.lean
+leanchecker -v FanoutLower17
+lean -j1 -o Upper18.olean Upper18.lean
+leanchecker -v Upper18
+lean -j1 -o Bounds17To18.olean Bounds17To18.lean
+leanchecker -v Bounds17To18
+```
