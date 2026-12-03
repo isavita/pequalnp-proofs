@@ -23,7 +23,8 @@ here = Path(__file__).resolve().parent
 libraries = args.libraries.resolve() if args.libraries else fleet
 certificates = {"DiagonalRestrictionPrices": 4, "GeometricCircuitCertificate": 1,
                 "SpectralPrice5577210073": 2, "GeodesicMeanWidth": 4, "GeodesicCircuitCertificate": 1,
-                "EuclideanMeanWidthCircuit": 3, "SubsetSumPrices": 5}
+                "EuclideanMeanWidthCircuit": 3, "SubsetSumPrices": 5,
+                "OneNotDiagonal": 1, "DiagonalRecognition": 2}
 roots = args.module or list(certificates)
 if set(roots) - certificates.keys():
     parser.error("unknown certificate module")
