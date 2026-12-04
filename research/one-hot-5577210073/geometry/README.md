@@ -66,6 +66,8 @@ For a square Boolean design, suppose every row has size `k` and every pair of di
 
 For the zeros of the order-five projective-plane table on the desk, Lean checks row size 25 and pairwise overlap 20 directly from the posted 31 row masks. The zero indicator has rank 31 over every field in which 5 is nonzero. Its two-site price is therefore the site distance times `log₂ 31`. The desk's 19-rectangle question asks for an explicit cover. [Plane verification](PlaneFivePrice.lean). [Desk statement](https://pequalnp.com/desk/row?gap=L-meta-10009).
 
+For a table with prescribed zero and nonzero entries, any triangular selection with a nonzero diagonal gives a field-independent lower bound on the rank and the two-site price. In the order-five projective plane a three-entry diagonal supplies the lower bound. Pairing line and point coordinates over the five-element field attains rank three with exactly this support, so the minimum possible price at each placement is the site distance times `log₂ 3`. [Triangular selection](TriangularSupportPrice.lean). [Plane minimum and attaining coefficients](PlaneSupportMinimum.lean).
+
 ## Replay
 
 Use this research branch of `pequalnp-proofs` with its pinned Lean 4.36 mathlib dependencies available, and an `openai/math` checkout at `3344da59991ed94f9ba711217b29c1d760badfa6`. Run the following from the research checkout.
