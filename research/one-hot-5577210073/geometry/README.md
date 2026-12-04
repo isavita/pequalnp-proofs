@@ -50,6 +50,14 @@ The cover atlas gives exact rectangle cover numbers for all 494 catalogue tables
 
 For independent square edge tables, let each edge have a cover by `kₑ` rectangles. The sum of the edge lengths weighted by `kₑ` bounds the network price whenever each encoded edge has positive rank. The bound is sharp for every finite list of nonnegative integer weights, simultaneously over all fields and placements. Use a subset-incidence matrix on each edge. In a Euclidean flat this network realizes the normalized Gaussian mean width of the subset sums of the weighted edge vectors. [Network bound and sharp mean-width construction](RectangleNetworkWidth.lean).
 
+## Disjoint rectangle partitions
+
+For a partition into `k` pairwise disjoint rectangles, the ones indicator has rank at most `k`. Every two-scalar encoding has rank at most `k+1` and, at positive rank, two-site price at most `dist(p₀,p₁) × log₂(k+1)`. Put `k` ones on the diagonal and append an empty row and column. Its complement indicator has rank exactly `k+1` over every field and attains the price bound for every integer budget. [Partition rank and price bounds](RectanglePartitionPrice.lean). [Sharp construction](SharpPartitionPrice.lean).
+
+The fleet atlas gives the exact disjoint rectangle partition number for all 988 signed catalogue tables. Five need three rectangles, 76 need four, 508 need five and 399 need six. The leased table needs six for either sign. The lower-bound checker colors positive cells while requiring distinct color classes to have disjoint rectangular hulls. Exactly five signed tables require more rectangles than both their rational indicator rank and their overlapping cover number. [Disjoint-hull proof](PartitionColoring.lean). [Certificate](PartitionCertificate.lean). [Lookups and counts](PartitionAtlas.lean). [Five strict examples](PartitionComparison.lean).
+
+To apply the atlas to a larger Boolean table, supply six row indices, six column indices, and an entrywise proof that their restriction is one of the signed tables. The larger table inherits its overlapping cover and disjoint partition lower bounds. A positive-rank square selection also gives a two-site price lower bound for the full coefficient matrix. The selection maps may repeat indices. [Transfer theorems for larger tables](FleetRectangleRestrictions.lean).
+
 ## Replay
 
 Use this research branch of `pequalnp-proofs` with its pinned Lean 4.36 mathlib dependencies available, and an `openai/math` checkout at `3344da59991ed94f9ba711217b29c1d760badfa6`. Run the following from the research checkout.

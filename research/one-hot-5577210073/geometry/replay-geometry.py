@@ -30,9 +30,13 @@ certificates = {"DiagonalRestrictionPrices": 4, "GeometricCircuitCertificate": 1
                 "MatrixCircuitRank": 2, "CatalogCircuitRank": 4,
                 "IntegralRankSpecialization": 1, "ScalarEncodingRank": 8, "BooleanNetworkPrices": 4,
                 "RectangleCoverPrices": 7, "RectangleColoring": 1, "RectangleCoverCertificate": 1,
-                "RectangleCoverAtlas": 5, "RectangleNetworkWidth": 3}
+                "RectangleCoverAtlas": 5, "RectangleNetworkWidth": 3,
+                "RectanglePartitionPrice": 4, "SharpPartitionPrice": 3,
+                "PartitionColoring": 1, "PartitionCertificate": 1, "PartitionAtlas": 5,
+                "PartitionComparison": 3, "FleetRectangleRestrictions": 4}
 local_modules = (set(certificates) | {f"SixTableData{i:02}" for i in range(16)} |
-                 {f"RectangleCoverData{i:02}" for i in range(8)})
+                 {f"RectangleCoverData{i:02}" for i in range(8)} |
+                 {f"PartitionData{i:02}" for i in range(8)})
 roots = args.module or list(certificates)
 if set(roots) - certificates.keys():
     parser.error("unknown certificate module")

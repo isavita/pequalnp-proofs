@@ -19,10 +19,10 @@ def colorable (compatible : Nat → Nat → Bool) (k : Nat) : List Nat → Class
     let previous := (reuse compatible v groups).any (colorable compatible k rest)
     previous || (decide (groups.length < k) && colorable compatible k rest ([v] :: groups))
 
-private def Coherent (good : Nat → Prop) (color : Nat → Nat) (group : List Nat) (label : Nat) : Prop :=
+def Coherent (good : Nat → Prop) (color : Nat → Nat) (group : List Nat) (label : Nat) : Prop :=
   ∀ v ∈ group, good v ∧ color v = label
 
-private theorem reuse_sound {compatible good color v groups labels}
+theorem reuse_sound {compatible good color v groups labels}
     (allowed : ∀ p q, good p → good q → color p = color q → compatible p q = true)
     (positive : good v) (coherent : List.Forall₂ (Coherent good color) groups labels)
     (present : color v ∈ labels) :
