@@ -30,7 +30,7 @@ certificates = {"DiagonalRestrictionPrices": 4, "GeometricCircuitCertificate": 1
                 "MatrixCircuitRank": 2, "CatalogCircuitRank": 4,
                 "IntegralRankSpecialization": 1, "ScalarEncodingRank": 8, "BooleanNetworkPrices": 4,
                 "RectangleCoverPrices": 7, "RectangleColoring": 1, "RectangleCoverCertificate": 1,
-                "RectangleCoverAtlas": 5}
+                "RectangleCoverAtlas": 5, "RectangleNetworkWidth": 3}
 local_modules = (set(certificates) | {f"SixTableData{i:02}" for i in range(16)} |
                  {f"RectangleCoverData{i:02}" for i in range(8)})
 roots = args.module or list(certificates)
