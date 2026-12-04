@@ -58,6 +58,8 @@ The fleet atlas gives the exact disjoint rectangle partition number for all 988 
 
 To apply the atlas to a larger Boolean table, supply six row indices, six column indices, and an entrywise proof that their restriction is one of the signed tables. The larger table inherits its overlapping cover and disjoint partition lower bounds. A positive-rank square selection also gives a two-site price lower bound for the full coefficient matrix. The selection maps may repeat indices. [Transfer theorems for larger tables](FleetRectangleRestrictions.lean).
 
+For independent Boolean edge tables with disjoint rectangle budgets, weight each edge length by the base-two logarithm of one plus its budget. The sum bounds the price for positive-rank encodings. Putting a punctured diagonal on each edge attains the bound over every field and at every placement. On a Euclidean flat, the same sum is the normalized mean width of the subset sums of the weighted edge vectors. [Network inequality and sharp mean width](PartitionNetworkWidth.lean).
+
 ## Replay
 
 Use this research branch of `pequalnp-proofs` with its pinned Lean 4.36 mathlib dependencies available, and an `openai/math` checkout at `3344da59991ed94f9ba711217b29c1d760badfa6`. Run the following from the research checkout.
