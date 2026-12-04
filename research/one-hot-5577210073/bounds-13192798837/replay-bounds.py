@@ -69,7 +69,7 @@ def dependency_order(files, roots):
 def check_axioms(name, output):
     reports = re.findall(r"depends on axioms:\s*\[([^\]]+)\]", output)
     expected = {"Certificate15": 1, "Upper16": 1, "SharedSignal": 2, "SharedHierarchy": 1, "SharedLayers": 1,
-                "VerifiedProgress": 3, "StrongFact1": 1}
+                "VerifiedProgress": 4, "StrongFact1": 1}
     if name in expected and len(reports) + output.count("does not depend on any axioms") != expected[name]:
         raise ValueError(f"Missing axiom report for {name}")
     allowed = {"propext", "Classical.choice", "Quot.sound"}
