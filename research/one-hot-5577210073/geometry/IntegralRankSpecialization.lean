@@ -28,7 +28,8 @@ private theorem independent_selection {I K V : Type*} [Finite I] [Field K] [AddC
   let e : s ≃ Fin (finrank K (span K (Set.range v))) := Fintype.equivFinOfCardEq size
   exact ⟨fun i => e.symm i, ind.comp e.symm e.symm.injective⟩
 
-private theorem maximal_minor {I J K : Type*} [Fintype I] [Fintype J] [Field K]
+/-- A finite matrix has a nonsingular square selection of size equal to its rank. -/
+theorem exists_nonzero_minor {I J K : Type*} [Fintype I] [Fintype J] [Field K]
     (A : Matrix I J K) :
     ∃ (row : Fin A.rank → I) (col : Fin A.rank → J), (A.submatrix row col).det ≠ 0 := by
   classical
@@ -56,7 +57,7 @@ theorem integer_matrix_rank_le_rational {I J : Type*} [Fintype I] [Fintype J]
     (A.map (Int.castRingHom K)).rank ≤ (A.map (Int.castRingHom ℚ)).rank := by
   classical
   let B := A.map (Int.castRingHom K)
-  obtain ⟨row,col,minor⟩ := maximal_minor B
+  obtain ⟨row,col,minor⟩ := exists_nonzero_minor B
   let N := A.submatrix row col
   have survives : (Int.castRingHom K) N.det ≠ 0 := by
     rw [RingHom.map_det]
@@ -88,11 +89,12 @@ theorem field_extension_rank {I J K L : Type*} [Fintype I] [Fintype J] [Field K]
     rw [← RingHom.map_det]
     simp
   apply le_antisymm
-  · obtain ⟨row,col,h⟩ := maximal_minor (A.map f)
+  · obtain ⟨row,col,h⟩ := exists_nonzero_minor (A.map f)
     exact minor_le_rank A row col ((det_iff row col).mp h)
-  · obtain ⟨row,col,h⟩ := maximal_minor A
+  · obtain ⟨row,col,h⟩ := exists_nonzero_minor A
     exact minor_le_rank (A.map f) row col ((det_iff row col).mpr h)
 
+#print axioms exists_nonzero_minor
 #print axioms field_extension_rank
 #print axioms integer_matrix_rank_le_rational
 end OAI.LinearAlgebra.SpectralBooks.FleetCertificates

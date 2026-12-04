@@ -70,6 +70,8 @@ For a table with prescribed zero and nonzero entries, any triangular selection w
 
 The Boolean nonincidence indicator over a field of characteristic five has rank 15. A factorization through 15 coordinates and a right inverse for its leading 15-by-15 minor certify the rank over the five-element field. Matrix rank and two-site price are invariant under extension of the coefficient field. Combined with the symmetric-design calculation, this determines the indicator price in every characteristic. [Characteristic-five plane calculation](PlaneCharacteristicFive.lean). [Field-extension rank](IntegralRankSpecialization.lean). [Field-extension price](FieldExtensionPrice.lean).
 
+For a Boolean matrix whose ones indicator has rank `r`, every cover by `k` rectangles has at least `r−k` doubly covered cells in distinct rows and distinct columns. Subtracting the matrix of cover multiplicities from the indicator gives a matrix supported on overlaps. A nonsingular minor supplies a matching of nonzero entries in this difference. In the order-five plane any 19-rectangle cover must double-cover at least 12 cells with distinct row and column indices. A disjoint partition needs exactly 31 rectangles, attained by taking one per row. [Matching from a nonzero minor](RankMatching.lean). [General overlap bound](CoverOverlapMatching.lean). [Plane overlap and partition](PlaneCoverOverlap.lean).
+
 ## Replay
 
 Use this research branch of `pequalnp-proofs` with its pinned Lean 4.36 mathlib dependencies available, and an `openai/math` checkout at `3344da59991ed94f9ba711217b29c1d760badfa6`. Run the following from the research checkout.
