@@ -33,7 +33,8 @@ certificates = {"DiagonalRestrictionPrices": 4, "GeometricCircuitCertificate": 1
                 "RectangleCoverAtlas": 5, "RectangleNetworkWidth": 3,
                 "RectanglePartitionPrice": 4, "SharpPartitionPrice": 3,
                 "PartitionColoring": 1, "PartitionCertificate": 1, "PartitionAtlas": 5,
-                "PartitionComparison": 3, "FleetRectangleRestrictions": 4, "PartitionNetworkWidth": 4}
+                "PartitionComparison": 3, "FleetRectangleRestrictions": 4, "PartitionNetworkWidth": 4,
+                "SymmetricDesignPrice": 3, "PlaneFivePrice": 3}
 local_modules = (set(certificates) | {f"SixTableData{i:02}" for i in range(16)} |
                  {f"RectangleCoverData{i:02}" for i in range(8)} |
                  {f"PartitionData{i:02}" for i in range(8)})

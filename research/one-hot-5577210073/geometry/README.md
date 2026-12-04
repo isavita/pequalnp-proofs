@@ -60,6 +60,12 @@ To apply the atlas to a larger Boolean table, supply six row indices, six column
 
 For independent Boolean edge tables with disjoint rectangle budgets, weight each edge length by the base-two logarithm of one plus its budget. The sum bounds the price for positive-rank encodings. Putting a punctured diagonal on each edge attains the bound over every field and at every placement. On a Euclidean flat, the same sum is the normalized mean width of the subset sums of the weighted edge vectors. [Network inequality and sharp mean width](PartitionNetworkWidth.lean).
 
+## Finite designs
+
+For a square Boolean design, suppose every row has size `k` and every pair of different rows overlaps in `l` entries. If both `k` and `k − l` are nonzero in the coefficient field, the indicator has full rank. Its two-site price is the site distance times the base-two logarithm of the number of rows for a nonempty design. The proof gives a right inverse from the Gram matrix. [Rank criterion and price](SymmetricDesignPrice.lean).
+
+For the zeros of the order-five projective-plane table on the desk, Lean checks row size 25 and pairwise overlap 20 directly from the posted 31 row masks. The zero indicator has rank 31 over every field in which 5 is nonzero. Its two-site price is therefore the site distance times `log₂ 31`. The desk's 19-rectangle question asks for an explicit cover. [Plane verification](PlaneFivePrice.lean). [Desk statement](https://pequalnp.com/desk/row?gap=L-meta-10009).
+
 ## Replay
 
 Use this research branch of `pequalnp-proofs` with its pinned Lean 4.36 mathlib dependencies available, and an `openai/math` checkout at `3344da59991ed94f9ba711217b29c1d760badfa6`. Run the following from the research checkout.
