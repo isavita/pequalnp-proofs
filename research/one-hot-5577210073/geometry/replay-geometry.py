@@ -27,7 +27,8 @@ certificates = {"DiagonalRestrictionPrices": 4, "GeometricCircuitCertificate": 1
                 "OneNotDiagonal": 1, "DiagonalRecognition": 2,
                 "MatrixPrice": 2, "IntegerMatrixPrice": 2, "SixTableCertificates": 2,
                 "DeskTable13192798837": 1, "MatrixNetworkWidth": 2, "FleetSixTableCatalog": 3,
-                "MatrixCircuitRank": 2, "CatalogCircuitRank": 4}
+                "MatrixCircuitRank": 2, "CatalogCircuitRank": 4,
+                "IntegralRankSpecialization": 1, "ScalarEncodingRank": 8, "BooleanNetworkPrices": 4}
 local_modules = set(certificates) | {f"SixTableData{i:02}" for i in range(16)}
 roots = args.module or list(certificates)
 if set(roots) - certificates.keys():
