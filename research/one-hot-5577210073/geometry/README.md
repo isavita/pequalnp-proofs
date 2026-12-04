@@ -42,6 +42,12 @@ For any finite rectangular Boolean table, compute the rational ranks of the matr
 
 For a network of independent square Boolean edge tables, choose the higher-rank rational indicator separately on each edge. This single choice attains the largest network price at every placement among encodings with positive rank on each edge. In a Euclidean flat, the price is the normalized Gaussian mean width of the subset sums of the edge vectors scaled by the base-two logarithms of these rational ranks. [Network price and mean width](BooleanNetworkPrices.lean).
 
+## Rectangle covers
+
+A cover of a Boolean table by `k` possibly overlapping rectangles bounds every two-scalar matrix rank by `2^k`, over any field. For a positive-rank square table the two-site spectral price is at most `k × dist(p₀,p₁)`. Both bounds are attained for every `k` by the Boolean noncontainment table on subsets of a `k`-element set. Its zero indicator is the subset-incidence matrix, which is upper triangular with diagonal one. [Rank bound, sharp price and exact cover number](RectangleCoverPrices.lean).
+
+The cover atlas gives exact rectangle cover numbers for all 494 catalogue tables and their complements. Of these 988 signed tables, 13 need three rectangles, 230 need four, 628 need five and 117 need six. For table 13192798837 both signs need six. Each upper bound lists its rectangles. Each lower bound exhibits positive entries that cannot be assigned to fewer compatible classes. Two entries can share a class only when both cross entries are positive. [Colouring obstruction](RectangleColoring.lean). [Certificate checker](RectangleCoverCertificate.lean). [Catalogue lookups and counts](RectangleCoverAtlas.lean).
+
 ## Replay
 
 Use this research branch of `pequalnp-proofs` with its pinned Lean 4.36 mathlib dependencies available, and an `openai/math` checkout at `3344da59991ed94f9ba711217b29c1d760badfa6`. Run the following from the research checkout.

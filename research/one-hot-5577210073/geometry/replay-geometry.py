@@ -28,8 +28,11 @@ certificates = {"DiagonalRestrictionPrices": 4, "GeometricCircuitCertificate": 1
                 "MatrixPrice": 2, "IntegerMatrixPrice": 2, "SixTableCertificates": 2,
                 "DeskTable13192798837": 1, "MatrixNetworkWidth": 2, "FleetSixTableCatalog": 3,
                 "MatrixCircuitRank": 2, "CatalogCircuitRank": 4,
-                "IntegralRankSpecialization": 1, "ScalarEncodingRank": 8, "BooleanNetworkPrices": 4}
-local_modules = set(certificates) | {f"SixTableData{i:02}" for i in range(16)}
+                "IntegralRankSpecialization": 1, "ScalarEncodingRank": 8, "BooleanNetworkPrices": 4,
+                "RectangleCoverPrices": 7, "RectangleColoring": 1, "RectangleCoverCertificate": 1,
+                "RectangleCoverAtlas": 5}
+local_modules = (set(certificates) | {f"SixTableData{i:02}" for i in range(16)} |
+                 {f"RectangleCoverData{i:02}" for i in range(8)})
 roots = args.module or list(certificates)
 if set(roots) - certificates.keys():
     parser.error("unknown certificate module")
@@ -104,7 +107,8 @@ with tempfile.TemporaryDirectory(prefix="fleet-tensor-price-") as directory:
         if name in roots:
             print(result.stdout, end="", flush=True)
             audited = axioms.findall(result.stdout)
-            if len(audited) != certificates[name]:
+            empty_reports = result.stdout.count("does not depend on any axioms")
+            if len(audited) + empty_reports != certificates[name]:
                 raise SystemExit("Missing axiom report for " + name)
             if any(set(a.strip() for a in row.split(",")) - allowed for row in audited):
                 raise SystemExit("Unexpected axiom in " + name)
