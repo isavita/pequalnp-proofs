@@ -20,6 +20,22 @@ At `s ≥ 2` sites, suppose a circuit accepts precisely the constant tuples on a
 
 Accepting every diagonal tuple and rejecting one anchor permits a different construction. For every `q ≥ 2`, test for symbol 0 at one site and symbol 1 at another, connect those tests to an AND, then negate the output. These two gates accept the diagonal support and reject the specified anchor using zero OR gates. [One-NOT construction and exact price](OneNotDiagonal.lean).
 
+## Full matrix tensors and networks
+
+For a positive-rank square matrix over any field, place its two legs at distinct sites. The price of the tensor with exactly those coefficients is the site distance times the base-two logarithm of its field rank. Two explicit matrix factorizations also certify the result. [Matrix price and rank](MatrixPrice.lean).
+
+For a network of independent edge tensors, group the incident legs at each vertex. Its price is the sum of the edge distances weighted by the logarithms of the field ranks. In a finite-dimensional Euclidean flat this equals the normalized Gaussian mean width of the subset sums of the weighted edge vectors. Repeated edges, dependent vectors and rank-one edges are included. [Network and mean-width theorems](MatrixNetworkWidth.lean).
+
+The source index records 494 distinct six-by-six one-hot tables from 1,066 declarations at the pinned fleet revision. Lean checks both integer matrix reductions for each table and gives its two signed prices over any field. The number with rank six for both signs is 137 over the rationals, 62 over the field of two elements and 121 over the field of three elements. [Catalogue and counts](FleetSixTableCatalog.lean). [Indexed upstream declarations](six-table-sources.json).
+
+For desk table 13192798837, the table has rank five in characteristic two and six otherwise. Its entrywise Boolean complement has rank five in characteristic three and six otherwise. Pair either rank with the distance formula above. A new six-by-six table can supply two integer reductions using `python3 integer-reduction.py 6 13192798837`. Lean checks both multiplication identities for each sign. [Desk theorem](DeskTable13192798837.lean). [Integer reduction generator](integer-reduction.py). [Certificate checker](SixTableCertificates.lean).
+
+## Rank bounds for one-hot circuits
+
+For any rectangular Boolean table represented on the fleet’s one-hot promise, assign a field value to false and a field value to true. If the resulting matrix has rank `r`, then `2r ≤ C.size + 3` for every fan-in-two circuit representing the table. Its sequence of gates may include any number of NOT gates. On a square positive-rank table the same rank gives the exact two-site tensor price. The proof counts the different row and column labels that reach the output. [Circuit rank and price theorems](MatrixCircuitRank.lean).
+
+Both signed encodings apply to the circuit for the original table. Using the larger rational rank, the catalogue certifies a lower bound of nine gates on 255 tables, seven on 219 tables, five on 19 tables and three on one table. Each number is the bound supplied by this rank test. [Catalogue theorem and distribution](CatalogCircuitRank.lean).
+
 ## Replay
 
 Use this research branch of `pequalnp-proofs` with its pinned Lean 4.36 mathlib dependencies available, and an `openai/math` checkout at `3344da59991ed94f9ba711217b29c1d760badfa6`. Run the following from the research checkout.
@@ -28,4 +44,4 @@ Use this research branch of `pequalnp-proofs` with its pinned Lean 4.36 mathlib 
 python3 research/one-hot-5577210073/geometry/replay-geometry.py . /path/to/openai-math
 ```
 
-The script compiles the referenced source modules in a fresh directory and independently replays all nine certificate modules with `leanchecker`. The optional `--fresh` flag also replays the imported declarations for each module. The script checks the reported axioms for every displayed theorem. Use `--module EuclideanMeanWidthCircuit` to replay just the flat theorem and its prerequisites. Two small compatibility patches make a coercion and an implicit binder explicit when compiling the paper's Lean 4.34.1 sources on Lean 4.36. The replay assembles the Gaussian polar-coordinate lemmas used by the width proof from the pinned paper sources and checks the input and output hashes. Each mathematical declaration in that selection comes from the cited source lines. The rest of the probability development is independent of this application. [Coercion patch](lean-4.36.patch). [Binder patch](complex-tensor-4.36.patch). [Polar-coordinate source selection](polar-sources.json). [Upstream license](LICENSE-OpenAI.txt).
+The script compiles the referenced source modules in a fresh directory and independently replays all seventeen certificate modules with `leanchecker`. The optional `--fresh` flag also replays the imported declarations for each module. The script checks the reported axioms for every displayed theorem. Use `--module EuclideanMeanWidthCircuit` to replay just the flat theorem and its prerequisites. Two small compatibility patches make a coercion and an implicit binder explicit when compiling the paper's Lean 4.34.1 sources on Lean 4.36. The replay assembles the Gaussian polar-coordinate lemmas used by the width proof from the pinned paper sources and checks the input and output hashes. Each mathematical declaration in that selection comes from the cited source lines. The rest of the probability development is independent of this application. [Coercion patch](lean-4.36.patch). [Binder patch](complex-tensor-4.36.patch). [Polar-coordinate source selection](polar-sources.json). [Upstream license](LICENSE-OpenAI.txt).

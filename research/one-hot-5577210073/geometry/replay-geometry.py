@@ -24,7 +24,11 @@ libraries = args.libraries.resolve() if args.libraries else fleet
 certificates = {"DiagonalRestrictionPrices": 4, "GeometricCircuitCertificate": 1,
                 "SpectralPrice5577210073": 2, "GeodesicMeanWidth": 4, "GeodesicCircuitCertificate": 1,
                 "EuclideanMeanWidthCircuit": 3, "SubsetSumPrices": 5,
-                "OneNotDiagonal": 1, "DiagonalRecognition": 2}
+                "OneNotDiagonal": 1, "DiagonalRecognition": 2,
+                "MatrixPrice": 2, "IntegerMatrixPrice": 2, "SixTableCertificates": 2,
+                "DeskTable13192798837": 1, "MatrixNetworkWidth": 2, "FleetSixTableCatalog": 3,
+                "MatrixCircuitRank": 2, "CatalogCircuitRank": 4}
+local_modules = set(certificates) | {f"SixTableData{i:02}" for i in range(16)}
 roots = args.module or list(certificates)
 if set(roots) - certificates.keys():
     parser.error("unknown certificate module")
@@ -67,7 +71,7 @@ def visit(name, visited, order):
         return
     visited.add(name)
     for dependency in imports.findall(source_text(name)):
-        if dependency.startswith(("OAI.", "PEqualNP.")) or dependency in certificates:
+        if dependency.startswith(("OAI.", "PEqualNP.")) or dependency in local_modules:
             visit(dependency, visited, order)
     order.append(name)
 
