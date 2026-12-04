@@ -72,5 +72,27 @@ theorem integer_matrix_rank_le_rational {I J : Type*} [Fintype I] [Fintype J]
   rw [Fintype.card_fin] at rank
   exact rank ▸ (A.map (Int.castRingHom ℚ)).rank_submatrix_le row col
 
+private theorem minor_le_rank {I J F : Type*} [Fintype J] [Field F] (B : Matrix I J F)
+    {n : Nat} (row : Fin n → I) (col : Fin n → J) (h : (B.submatrix row col).det ≠ 0) :
+    n ≤ B.rank := by
+  have bound := Matrix.rank_submatrix_le B row col
+  rwa [Matrix.rank_of_det_ne_zero h, Fintype.card_fin] at bound
+
+/-- Changing the coefficient field through a field homomorphism preserves matrix rank. -/
+theorem field_extension_rank {I J K L : Type*} [Fintype I] [Fintype J] [Field K] [Field L]
+    (f : K →+* L) (A : Matrix I J K) : (A.map f).rank = A.rank := by
+  classical
+  have det_iff {n : Nat} (row : Fin n → I) (col : Fin n → J) :
+      ((A.map f).submatrix row col).det ≠ 0 ↔ (A.submatrix row col).det ≠ 0 := by
+    change (f.mapMatrix (A.submatrix row col)).det ≠ 0 ↔ _
+    rw [← RingHom.map_det]
+    simp
+  apply le_antisymm
+  · obtain ⟨row,col,h⟩ := maximal_minor (A.map f)
+    exact minor_le_rank A row col ((det_iff row col).mp h)
+  · obtain ⟨row,col,h⟩ := maximal_minor A
+    exact minor_le_rank (A.map f) row col ((det_iff row col).mpr h)
+
+#print axioms field_extension_rank
 #print axioms integer_matrix_rank_le_rational
 end OAI.LinearAlgebra.SpectralBooks.FleetCertificates

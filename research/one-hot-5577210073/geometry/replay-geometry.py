@@ -28,14 +28,15 @@ certificates = {"DiagonalRestrictionPrices": 4, "GeometricCircuitCertificate": 1
                 "MatrixPrice": 2, "IntegerMatrixPrice": 2, "SixTableCertificates": 2,
                 "DeskTable13192798837": 1, "MatrixNetworkWidth": 2, "FleetSixTableCatalog": 3,
                 "MatrixCircuitRank": 2, "CatalogCircuitRank": 4,
-                "IntegralRankSpecialization": 1, "ScalarEncodingRank": 8, "BooleanNetworkPrices": 4,
+                "IntegralRankSpecialization": 2, "ScalarEncodingRank": 8, "BooleanNetworkPrices": 4,
                 "RectangleCoverPrices": 7, "RectangleColoring": 1, "RectangleCoverCertificate": 1,
                 "RectangleCoverAtlas": 5, "RectangleNetworkWidth": 3,
                 "RectanglePartitionPrice": 4, "SharpPartitionPrice": 3,
                 "PartitionColoring": 1, "PartitionCertificate": 1, "PartitionAtlas": 5,
                 "PartitionComparison": 3, "FleetRectangleRestrictions": 4, "PartitionNetworkWidth": 4,
                 "SymmetricDesignPrice": 3, "PlaneFivePrice": 3,
-                "TriangularSupportPrice": 2, "PlaneSupportMinimum": 5}
+                "TriangularSupportPrice": 2, "PlaneSupportMinimum": 5,
+                "FieldExtensionPrice": 1, "PlaneCharacteristicFive": 2}
 local_modules = (set(certificates) | {f"SixTableData{i:02}" for i in range(16)} |
                  {f"RectangleCoverData{i:02}" for i in range(8)} |
                  {f"PartitionData{i:02}" for i in range(8)})

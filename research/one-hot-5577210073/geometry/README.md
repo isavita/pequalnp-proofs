@@ -68,6 +68,8 @@ For the zeros of the order-five projective-plane table on the desk, Lean checks 
 
 For a table with prescribed zero and nonzero entries, any triangular selection with a nonzero diagonal gives a field-independent lower bound on the rank and the two-site price. In the order-five projective plane a three-entry diagonal supplies the lower bound. Pairing line and point coordinates over the five-element field attains rank three with exactly this support, so the minimum possible price at each placement is the site distance times `log₂ 3`. [Triangular selection](TriangularSupportPrice.lean). [Plane minimum and attaining coefficients](PlaneSupportMinimum.lean).
 
+The Boolean nonincidence indicator over a field of characteristic five has rank 15. A factorization through 15 coordinates and a right inverse for its leading 15-by-15 minor certify the rank over the five-element field. Matrix rank and two-site price are invariant under extension of the coefficient field. Combined with the symmetric-design calculation, this determines the indicator price in every characteristic. [Characteristic-five plane calculation](PlaneCharacteristicFive.lean). [Field-extension rank](IntegralRankSpecialization.lean). [Field-extension price](FieldExtensionPrice.lean).
+
 ## Replay
 
 Use this research branch of `pequalnp-proofs` with its pinned Lean 4.36 mathlib dependencies available, and an `openai/math` checkout at `3344da59991ed94f9ba711217b29c1d760badfa6`. Run the following from the research checkout.
